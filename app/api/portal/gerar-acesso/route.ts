@@ -10,7 +10,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 
 // GET ?obraId=... → token do acesso ativo da obra (para montar o link do portal)
 export async function GET(request: Request) {
-  const auth = await exigirUsuarioAtivo({ permissao: 'financeiro' })
+  const auth = await exigirUsuarioAtivo({ admin: true })
   if (!auth.ok) return auth.resposta
 
   const obraId = new URL(request.url).searchParams.get('obraId') ?? ''
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await exigirUsuarioAtivo({ permissao: 'financeiro' })
+  const auth = await exigirUsuarioAtivo({ admin: true })
   if (!auth.ok) return auth.resposta
   const { user } = auth
 

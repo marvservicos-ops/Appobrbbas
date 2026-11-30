@@ -215,7 +215,7 @@ Só admin. Prestação de contas mensal do cartão da empresa: cada gasto com o 
 - **Anexar** na própria linha: anexo rápido de um comprovante; se o gasto não tem descrição, a IA preenche.
 - **Classificação**: cada gasto vai para uma **obra** (entra no Centro de Custos da obra, seção "Cartão corporativo", e no DRE/resumo financeiro) ou para a **empresa** numa categoria de Custos da empresa (soma no "Total real do mês" e no "Por categoria", pelo mês da fatura). Não lançar a mesma compra também em Materiais da obra ou em Custos da empresa, para não contar em dobro.
 - **Fechar o mês**: avisa o que falta (sem comprovante, sem classificação, fora da fatura). Mês fechado trava as edições até **Reabrir**. Botão de download exporta o mês em Excel.
-- **Acesso**: só admin grava e vê os comprovantes. Quem tem "Financeiro e medições" lê os gastos ligados a obra, para o custo da obra fechar igual para todos.
+- **Acesso**: só admin grava e vê os comprovantes. O financeiro da obra (onde esses gastos entram no custo) também é só admin.
 
 ### Fornecedores (`/fornecedores`)
 
@@ -267,7 +267,7 @@ Botão no topo da página ESG (`ModalImportarEsgIA`): envia uma foto ou PDF de n
 Rotas sob `/admin/*` são protegidas — exigem `role = admin` e `active = true`, senão redirecionam para `/obras`.
 
 - **`/admin`**: financeiro administrativo agregado — soma de todas as medições de todas as obras (Planejado/Faturado/Recebido/Em aberto), lista de obras com progresso de faturamento, etapas vencidas sem recebimento.
-- **`/admin/usuarios`**: lista de todos os perfis (`app_profiles`). Por usuário: trocar perfil (usuário/admin), marcar permissões "Financeiro e medições" e "Contas a pagar" (lista em `lib/permissoes.ts`), ativar/bloquear acesso. Criação de novo usuário (nome, e-mail, senha inicial ≥8 caracteres, perfil, permissão) via `POST /api/admin/users`.
+- **`/admin/usuarios`**: lista de todos os perfis (`app_profiles`). Por usuário: trocar perfil (usuário/admin), marcar a permissão "Contas a pagar" (lista em `lib/permissoes.ts`). **Valores de receita são só do admin** (migração `2026_11_30_receita_so_admin.sql`): financeiro da obra (contrato, medições, faturado, centro de custos), preço de venda/margem dos materiais, "A faturar" do dashboard, receita mensal/mensalidade e aba Financeiro das manutenções, e gerar acesso do portal do cliente. Usuário comum cadastra contrato de manutenção sem o valor (fica 0 até o admin preencher). A antiga permissão "Financeiro e medições" foi extinta; `veReceita` em `lib/useAccess.ts` centraliza a regra na interface, ativar/bloquear acesso. Criação de novo usuário (nome, e-mail, senha inicial ≥8 caracteres, perfil, permissão) via `POST /api/admin/users`.
 - **`/admin/manual`**: este manual, renderizado dentro do app a partir do `MANUAL.md` do repositório.
 
 ## 11. APIs internas

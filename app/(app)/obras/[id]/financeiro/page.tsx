@@ -8,6 +8,7 @@ import ObraCentroCustos from '@/components/ObraCentroCustos'
 import { createClient } from '@/lib/supabase/client'
 import { carregarTotaisObra } from '@/lib/financeiroObra'
 import { mensagemErro } from '@/lib/erros'
+import { useAccess } from '@/lib/useAccess'
 
 const moeda = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0)
 const pctFmt = (v: number) => (v >= 0 ? '+' : '') + v.toFixed(1) + '%'
@@ -105,10 +106,20 @@ function FinanceiroContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const subTab = (searchParams.get('aba') ?? 'medicoes') as SubTab
+  // Contrato, medições e faturado são receita: só administrador
+  const { veReceita, loading: carregandoAcesso } = useAccess()
+
+  useEffect(() => {
+    if (!carregandoAcesso && !veReceita) router.replace(`/obras/${id}`)
+  }, [carregandoAcesso, veReceita, id, router])
 
   function setSubTab(t: SubTab) {
     router.replace(`/obras/${id}/financeiro?aba=${t}`)
   }
+
+  if (carregandoAcesso || !veReceita) return (
+    <div className="flex items-center justify-center h-64"><div className="w-6 h-6 border-2 border-[#4F7CFF] border-t-transparent rounded-full animate-spin" /></div>
+  )
 
   return (
     <div className="flex flex-col h-full">

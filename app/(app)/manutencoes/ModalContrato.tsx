@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { ContratoManutencao } from '@/lib/types'
 import { mensagemErro } from '@/lib/erros'
 import { parseNumeroBR } from '@/lib/numero'
+import { useAccess } from '@/lib/useAccess'
 
 // Formulário de contrato de manutenção (criar e editar) — usado na lista e no detalhe do contrato
 
@@ -23,6 +24,8 @@ interface ModalContratoProps {
 }
 
 export default function ModalContrato({ contrato, onClose, onSaved }: ModalContratoProps) {
+  // Valor mensal é receita: só o administrador vê e edita
+  const { veReceita } = useAccess()
   const [empresas, setEmpresas] = useState<Empresa[]>([])
   const [form, setForm] = useState<FormContrato>(contrato ? {
     empresa_id: (contrato.empresa as any)?.id ?? contrato.empresa_id ?? '',
@@ -40,16 +43,18 @@ export default function ModalContrato({ contrato, onClose, onSaved }: ModalContr
   }, [])
 
   async function salvar() {
-    const faltando = [!form.empresa_id && 'Empresa', !form.valor_mensal && 'Valor mensal', !form.data_inicio && 'Início do contrato'].filter(Boolean)
+    const faltando = [!form.empresa_id && 'Empresa', veReceita && !form.valor_mensal && 'Valor mensal', !form.data_inicio && 'Início do contrato'].filter(Boolean)
     if (faltando.length) { setErro(`Preencha: ${faltando.join(', ')}.`); return }
-    const valor = parseNumeroBR(form.valor_mensal)
+    const valor = veReceita ? parseNumeroBR(form.valor_mensal) : 0
     if (Number.isNaN(valor)) { setErro('Valor mensal inválido.'); return }
     setSalvando(true)
     setErro('')
     const payload = {
       empresa_id: form.empresa_id,
       numero_contrato: form.numero_contrato || null,
-      valor_mensal: valor,
+      // Quem não é admin não mexe no valor: na edição mantém o atual, no cadastro
+      // fica 0 até o administrador preencher
+      ...(veReceita || !contrato ? { valor_mensal: valor } : {}),
       data_inicio: form.data_inicio,
       observacoes: form.observacoes || null,
       ativo: form.ativo,
@@ -83,11 +88,13 @@ export default function ModalContrato({ contrato, onClose, onSaved }: ModalContr
             <label className="text-xs font-medium text-[#64748B] block mb-1">Nº do Contrato</label>
             <input className="field text-sm" placeholder="Ex: MANT-001" value={form.numero_contrato} onChange={e => setForm(f => ({ ...f, numero_contrato: e.target.value }))} />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-medium text-[#64748B] block mb-1">Valor Mensal (R$) *</label>
-              <input type="text" inputMode="decimal" className="field text-sm" placeholder="0,00" value={form.valor_mensal} onChange={e => setForm(f => ({ ...f, valor_mensal: e.target.value }))} />
-            </div>
+          <div className={`grid ${veReceita ? 'grid-cols-2' : 'grid-cols-1'} gap-3`}>
+            {veReceita && (
+              <div>
+                <label className="text-xs font-medium text-[#64748B] block mb-1">Valor Mensal (R$) *</label>
+                <input type="text" inputMode="decimal" className="field text-sm" placeholder="0,00" value={form.valor_mensal} onChange={e => setForm(f => ({ ...f, valor_mensal: e.target.value }))} />
+              </div>
+            )}
             <div>
               <label className="text-xs font-medium text-[#64748B] block mb-1">Início do Contrato *</label>
               <input type="date" className="field text-sm" value={form.data_inicio} onChange={e => setForm(f => ({ ...f, data_inicio: e.target.value }))} />

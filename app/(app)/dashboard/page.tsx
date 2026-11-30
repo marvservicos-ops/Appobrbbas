@@ -114,7 +114,8 @@ export default function DashboardPage() {
       // Obras em andamento com somatório de medições
       const obraIds = (obrasData ?? []).map(o => o.id)
       let medicoesObras: any[] = []
-      if (obraIds.length > 0) {
+      // Medições são receita: só administrador
+      if (isAdmin && obraIds.length > 0) {
         const { data } = await sb.from('obra_medicoes')
           .select('obra_id, status, valor_previsto').in('obra_id', obraIds)
         medicoesObras = data ?? []

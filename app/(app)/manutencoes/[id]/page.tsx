@@ -1208,11 +1208,12 @@ function AbaEstoque({ contratoId, onCriticosChange }: { contratoId: string; onCr
 export default function ManutencaoDetalhe() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
-  const { isAdmin } = useAccess()
+  const { veReceita } = useAccess()
   const [contrato, setContrato] = useState<ContratoManutencao | null>(null)
   const searchParams = useSearchParams()
   const tabParam = searchParams.get('tab') as Tab | null
-  const tab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : 'relatorios'
+  // A aba Financeiro (mensalidade, aditivos, notas) é receita: só administrador
+  const tab: Tab = tabParam && TABS.includes(tabParam) && (tabParam !== 'financeiro' || veReceita) ? tabParam : 'relatorios'
   // A aba fica na URL para que voltar de um equipamento (ou do navegador) caia na mesma aba
   function setTab(t: Tab) { router.replace(`/manutencoes/${id}?tab=${t}`, { scroll: false }) }
   const [loading, setLoading] = useState(true)
@@ -1240,7 +1241,7 @@ export default function ManutencaoDetalhe() {
 
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
     { key: 'relatorios', label: 'Relatórios', icon: <FileText size={15} /> },
-    { key: 'financeiro', label: 'Financeiro', icon: <DollarSign size={15} /> },
+    ...(veReceita ? [{ key: 'financeiro' as Tab, label: 'Financeiro', icon: <DollarSign size={15} /> }] : []),
     { key: 'despesas', label: 'Despesas', icon: <Receipt size={15} /> },
     { key: 'equipe', label: 'Equipe', icon: <Users size={15} /> },
     { key: 'equipamentos', label: 'Equipamentos', icon: <Wrench size={15} /> },
@@ -1272,10 +1273,12 @@ export default function ManutencaoDetalhe() {
               </div>
             </div>
             <div className="flex items-start gap-2 shrink-0">
-              <div className="text-right">
-                <p className="text-xs text-[#94A3B8]">Mensalidade</p>
-                <p className="text-lg font-bold font-syne text-[#10B981]">{fmt(contrato.valor_mensal)}</p>
-              </div>
+              {veReceita && (
+                <div className="text-right">
+                  <p className="text-xs text-[#94A3B8]">Mensalidade</p>
+                  <p className="text-lg font-bold font-syne text-[#10B981]">{fmt(contrato.valor_mensal)}</p>
+                </div>
+              )}
               <button onClick={() => setEditandoContrato(true)} aria-label="Editar contrato" title="Editar contrato"
                 className="flex items-center gap-1.5 px-3 py-2 border border-[#E2E8F0] text-xs text-[#64748B] rounded-xl hover:bg-[#F1F5F9] transition-colors">
                 <Pencil size={13} /> <span className="hidden sm:inline">Editar</span>
@@ -1307,7 +1310,7 @@ export default function ManutencaoDetalhe() {
           <AbaRelatorios contratoId={id} dataInicio={contrato.data_inicio}
             contratoNome={(contrato.empresa as any)?.apelido ?? (contrato.empresa as any)?.razao_social ?? 'Contrato'} />
         )}
-        {tab === 'financeiro' && <AbaFinanceiro contratoId={id} valorMensal={contrato.valor_mensal} />}
+        {tab === 'financeiro' && veReceita && <AbaFinanceiro contratoId={id} valorMensal={contrato.valor_mensal} />}
         {tab === 'despesas' && <ObraDespesas contratoId={id} />}
         {tab === 'equipe' && <AbaEquipe contratoId={id} />}
         {tab === 'equipamentos' && <AbaEquipamentos contratoId={id} />}

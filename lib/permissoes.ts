@@ -1,7 +1,7 @@
 // Permissões que o admin pode dar a um usuário (admin já tem todas).
 // Fica fora de lib/access.ts porque aquele arquivo usa o cliente do servidor.
+// Financeiro e medições (receita) não aparece aqui: é exclusivo do administrador.
 export const PERMISSOES = [
-  { id: 'financeiro', label: 'Financeiro e medições' },
   { id: 'contas_pagar', label: 'Contas a pagar' },
 ] as const
 

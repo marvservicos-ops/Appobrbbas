@@ -244,7 +244,7 @@ export default function ObraDetailPage() {
   const id = params.id as string
   const router = useRouter()
   const [tab, setTab] = useState<Tab>('visao-geral')
-  const { can, isAdmin, profile, loading: carregandoAcesso } = useAccess()
+  const { veReceita, isAdmin, profile, loading: carregandoAcesso } = useAccess()
   // Permite abrir direto numa aba via ?aba=materiais (links do painel de Pendências).
   // "equipe" (custo de mão de obra) só para admin — espera o perfil carregar antes de decidir.
   useEffect(() => {
@@ -851,7 +851,7 @@ export default function ObraDetailPage() {
                 : `Materiais (${materiais.length})`}
             </button>
           ))}
-          {can('financeiro') && (
+          {veReceita && (
             <Link href={`/obras/${id}/financeiro`} className="px-3 md:px-4 py-3 text-sm font-medium border-b-2 border-transparent text-[#64748B] hover:text-[#0F172A] whitespace-nowrap shrink-0">
               Financeiro
             </Link>
@@ -3085,6 +3085,8 @@ function GanttView({ etapas, onEdit, onDelete, onDeleteMany, onProgressUpdate }:
 
 // ── MaterialCard ──────────────────────────────────────
 function MaterialCard({ material: m, movimentos, onEdit, onDelete, onMovimentar }: { material: ObraMaterial; movimentos: MovimentoMaterial[]; onEdit: () => void; onDelete: () => void; onMovimentar: () => void }) {
+  // Preço de venda e margem são receita: só administrador
+  const { veReceita } = useAccess()
   const fmt = (d?: string) => d ? new Date(d + 'T00:00:00').toLocaleDateString('pt-BR') : '—'
   const fmtMoeda = (v?: number) => v != null ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v) : null
 
@@ -3122,11 +3124,11 @@ function MaterialCard({ material: m, movimentos, onEdit, onDelete, onMovimentar 
         {m.destino && <div><span className="text-[#94A3B8] block">Destino</span><span className="font-medium text-[#374151]">{m.destino}</span></div>}
         {m.quantidade != null && <div><span className="text-[#94A3B8] block">Quantidade</span><span className="font-medium text-[#374151]">{m.quantidade} {m.unidade ?? ''}</span></div>}
         {m.valor_total != null && <div><span className="text-[#94A3B8] block">Custo total</span><span className="font-medium text-red-600">{fmtMoeda(m.valor_total)}</span></div>}
-        {m.valor_venda_total != null && <div><span className="text-[#94A3B8] block">Venda total</span><span className="font-medium text-emerald-600">{fmtMoeda(m.valor_venda_total)}</span></div>}
+        {veReceita && m.valor_venda_total != null && <div><span className="text-[#94A3B8] block">Venda total</span><span className="font-medium text-emerald-600">{fmtMoeda(m.valor_venda_total)}</span></div>}
         {m.numero_oc && <div><span className="text-[#94A3B8] block">OC</span><span className="font-medium text-[#374151]">{m.numero_oc}</span></div>}
       </div>
 
-      {m.valor_total != null && m.valor_venda_total != null && (
+      {veReceita && m.valor_total != null && m.valor_venda_total != null && (
         <div className="mt-3 pt-3 border-t border-[#F1F5F9] flex items-center justify-between">
           <span className="text-xs text-[#64748B]">Margem</span>
           <div className="flex items-center gap-2">
@@ -3240,6 +3242,8 @@ function SeletorOC({ obraId, ocId, onChange }: {
 function ModalMaterial({ obraId, material, movimentos, onClose, onSaved }: {
   obraId: string; material: ObraMaterial | null; movimentos: MovimentoMaterial[]; onClose: () => void; onSaved: () => void
 }) {
+  // Preço de venda e margem são receita: só administrador vê e preenche
+  const { veReceita } = useAccess()
   const [descricao, setDescricao] = useState(material?.descricao ?? '')
   const [tipCompra, setTipCompra] = useState<'interna' | 'cliente'>(material?.tipo_compra ?? 'interna')
   const [fornecedor, setFornecedor] = useState(material?.fornecedor ?? '')
@@ -3468,10 +3472,11 @@ function ModalMaterial({ obraId, material, movimentos, onClose, onSaved }: {
           {/* Preço de venda (OC do cliente) */}
           {tipCompra === 'interna' && (
             <div className="border border-purple-100 bg-purple-50/50 rounded-xl p-4 space-y-3">
-              <p className="text-xs font-semibold text-purple-700">Preço de Venda — OC do Cliente</p>
+              <p className="text-xs font-semibold text-purple-700">{veReceita ? 'Preço de Venda — OC do Cliente' : 'OC do Cliente'}</p>
               <F label="Nº da OC">
                 <SeletorOC obraId={obraId} ocId={ocId} onChange={(id, numero) => { setOcId(id); setNumeroOC(numero) }} />
               </F>
+              {veReceita && <>
               <div className="grid grid-cols-2 gap-3">
                 <F label="Preço venda unitário (R$)">
                   <input type="number" inputMode="decimal" step="any" min="0" className="field" value={precoVendaUnitario}
@@ -3495,6 +3500,7 @@ function ModalMaterial({ obraId, material, movimentos, onClose, onSaved }: {
                   </span>
                 </div>
               )}
+              </>}
             </div>
           )}
 
@@ -3979,6 +3985,8 @@ const ITEM_VAZIO = (): ItemNF => ({ descricao: '', quantidade: '1', unidade: 'UN
 function ModalNFManual({ obraId, onClose, onSaved }: {
   obraId: string; onClose: () => void; onSaved: () => void
 }) {
+  // Preço de venda é receita: só administrador preenche
+  const { veReceita } = useAccess()
   const [tipCompra, setTipCompra] = useState<'interna' | 'cliente'>('interna')
   const [statusPadrao, setStatusPadrao] = useState<ObraMaterial['status']>('comprado')
   const [nfNumero, setNfNumero] = useState('')
@@ -4199,7 +4207,7 @@ function ModalNFManual({ obraId, onClose, onSaved }: {
                         onChange={e => updateItem(i, 'valorTotal', e.target.value)} placeholder="0,00" />
                     </div>
                   </div>
-                  {tipCompra === 'interna' && (
+                  {tipCompra === 'interna' && veReceita && (
                     <div className="grid grid-cols-2 gap-2 pt-1 border-t border-purple-100">
                       <div>
                         <label className="text-xs text-purple-500 mb-0.5 block">Venda unit. (OC)</label>

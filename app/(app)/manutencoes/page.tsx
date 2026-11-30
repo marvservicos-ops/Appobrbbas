@@ -9,6 +9,7 @@ import { formatarData } from '@/lib/datas'
 import Topbar from '@/components/Topbar'
 import Link from 'next/link'
 import ModalContrato from './ModalContrato'
+import { useAccess } from '@/lib/useAccess'
 
 function fmt(v: number) { return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) }
 function fmtDate(d?: string) { return formatarData(d) || '—' }
@@ -51,6 +52,7 @@ async function contarDependencias(contratoId: string): Promise<string[]> {
 }
 
 export default function ManutencoesPage() {
+  const { veReceita } = useAccess()
   const [contratos, setContratos] = useState<ContratoManutencao[]>([])
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
@@ -129,16 +131,18 @@ export default function ManutencoesPage() {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
+        <div className={`grid grid-cols-2 ${veReceita ? 'md:grid-cols-3' : ''} gap-4 mb-6`}>
           <div className="card py-4">
             <p className="text-xs text-[#94A3B8] font-medium">Contratos ativos</p>
             <p className="text-2xl font-syne font-bold text-[#0F172A] mt-1">{ativos}</p>
           </div>
-          <div className="card py-4">
-            <p className="text-xs text-[#94A3B8] font-medium">Receita mensal</p>
-            <p className="text-2xl font-syne font-bold text-[#10B981] mt-1">{fmt(totalMensal)}</p>
-          </div>
-          <div className="card py-4 hidden md:block">
+          {veReceita && (
+            <div className="card py-4">
+              <p className="text-xs text-[#94A3B8] font-medium">Receita mensal</p>
+              <p className="text-2xl font-syne font-bold text-[#10B981] mt-1">{fmt(totalMensal)}</p>
+            </div>
+          )}
+          <div className={`card py-4 ${veReceita ? 'hidden md:block' : ''}`}>
             <p className="text-xs text-[#94A3B8] font-medium">Total contratos</p>
             <p className="text-2xl font-syne font-bold text-[#0F172A] mt-1">{contratos.length}</p>
           </div>
@@ -177,7 +181,7 @@ export default function ManutencoesPage() {
                       <Calendar size={12} />
                       <span>Desde {fmtDate(c.data_inicio)}</span>
                     </div>
-                    <p className="text-sm font-bold text-[#10B981]">{fmt(c.valor_mensal)}<span className="text-xs font-normal text-[#94A3B8]">/mês</span></p>
+                    {veReceita && <p className="text-sm font-bold text-[#10B981]">{fmt(c.valor_mensal)}<span className="text-xs font-normal text-[#94A3B8]">/mês</span></p>}
                   </div>
                 </Link>
                 {/* Ações flutuantes */}
