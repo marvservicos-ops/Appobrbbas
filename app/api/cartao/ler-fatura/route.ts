@@ -3,7 +3,8 @@ import { GoogleGenerativeAI } from '@google/generative-ai'
 import * as XLSX from 'xlsx'
 import { exigirUsuarioAtivo } from '@/lib/apiAuth'
 import { extrairJson, gerarComFallback, transitorio } from '@/lib/gemini'
-import { lerOfx, type LinhaFatura } from '@/lib/cartao'
+import { ajustarAno, lerOfx, type LinhaFatura } from '@/lib/cartao'
+import { hojeLocal } from '@/lib/datas'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -64,7 +65,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Envie a fatura em OFX, planilha (xlsx, xls, csv), PDF ou imagem.' }, { status: 400 })
     }
 
-    const result = await gerarComFallback(new GoogleGenerativeAI(apiKey), apiKey, [conteudo, PROMPT])
+    const hoje = hojeLocal()
+    const result = await gerarComFallback(new GoogleGenerativeAI(apiKey), apiKey, [conteudo, `${PROMPT}\nHoje é ${hoje}: a fatura é recente.`])
     const lido = extrairJson(result.response.text()) as { vencimento?: string | null; lancamentos?: Partial<LinhaFatura>[] } | null
     const lancamentos: LinhaFatura[] = (lido?.lancamentos ?? [])
       .map(l => ({
@@ -74,7 +76,10 @@ export async function POST(req: NextRequest) {
         parcela: l.parcela ? String(l.parcela).trim() : null,
       }))
       .filter(l => /^\d{4}-\d{2}-\d{2}$/.test(l.data) && Number.isFinite(l.valor) && l.valor !== 0)
-    const vencimento = /^\d{4}-\d{2}-\d{2}$/.test(String(lido?.vencimento ?? '')) ? String(lido!.vencimento) : null
+    const vencimento = /^\d{4}-\d{2}-\d{2}$/.test(String(lido?.vencimento ?? '')) ? ajustarAno(String(lido!.vencimento), hoje) : null
+    // Data sem ano na planilha/PDF: a IA pode chutar o ano errado. Compra à
+    // vista é do mês da fatura; parcela pode vir com a data da compra original.
+    for (const l of lancamentos) l.data = ajustarAno(l.data, vencimento ?? hoje, l.parcela ? 400 : 100)
 
     return NextResponse.json({ lancamentos, vencimento })
   } catch (err) {

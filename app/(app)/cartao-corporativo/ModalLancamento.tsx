@@ -1,12 +1,13 @@
 'use client'
 
-import { useRef, useState } from 'react'
-import { Eye, FileText, Loader2, Paperclip, Sparkles, Trash2, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Eye, FileText, Link2, Loader2, Paperclip, Sparkles, Trash2, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { mensagemErro } from '@/lib/erros'
-import { hojeLocal } from '@/lib/datas'
+import { formatarCompetencia, formatarData, hojeLocal } from '@/lib/datas'
 import { parseNumeroBR } from '@/lib/numero'
-import { MOTIVOS_DISPENSA, type Comprovante, type Lancamento } from '@/lib/cartao'
+import { MOTIVOS_DISPENSA, SELECT_LANCAMENTO, diasSemAno, type Comprovante, type Lancamento } from '@/lib/cartao'
+import { formatarMoeda } from '@/lib/numero'
 import { prepararImagem } from '@/lib/utils/imagem'
 import {
   ACEITA_COMPROVANTE, CamposDestino, abrirArquivo, enviarArquivo, lerComprovante, removerArquivoSeSobrou,
@@ -43,6 +44,45 @@ export default function ModalLancamento({ lancamento, competencia, obras, catego
   const [lendo, setLendo] = useState(false)
   const [saving, setSaving] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const [linhasFatura, setLinhasFatura] = useState<Lancamento[]>([])
+  const [juntando, setJuntando] = useState(false)
+
+  // Gasto lançado à mão que a importação não reconheceu: linhas da fatura com
+  // o mesmo valor e data próxima, para juntar os dois num só
+  useEffect(() => {
+    if (!l || l.na_fatura || bloqueado) return
+    createClient().from('cartao_lancamentos').select(SELECT_LANCAMENTO)
+      .eq('na_fatura', true).gte('valor', l.valor - 0.011).lte('valor', l.valor + 0.011)
+      .then(({ data }) => setLinhasFatura(((data ?? []) as Lancamento[])
+        .filter(f => diasSemAno(f.data, l.data) <= 40)
+        .sort((a, b) => diasSemAno(a.data, l.data) - diasSemAno(b.data, l.data) || a.comprovantes.length - b.comprovantes.length)
+        .slice(0, 5)))
+  }, [l, bloqueado])
+
+  // Fica a linha da fatura (dado do banco); ela recebe os comprovantes e o que
+  // foi preenchido aqui, e o gasto lançado à mão some
+  async function juntar(f: Lancamento) {
+    if (!l) return
+    if (novos.length > 0 || removidos.length > 0) { alert('Salve os comprovantes antes de juntar.'); return }
+    if (!confirm(`Juntar com a linha da fatura “${f.estabelecimento}” de ${formatarData(f.data)}? Os comprovantes e a classificação passam para ela e este gasto lançado à mão é apagado.`)) return
+    setJuntando(true)
+    const sb = createClient()
+    const { data: fechado } = await sb.from('cartao_fechamentos').select('competencia').eq('competencia', f.competencia).maybeSingle()
+    if (fechado) { setJuntando(false); alert(`A fatura de ${formatarCompetencia(f.competencia)} está fechada. Reabra o mês para juntar.`); return }
+    const classificar = !f.destino && destino
+    const { error: e1 } = await sb.from('cartao_lancamentos').update({
+      descricao: f.descricao || descricao.trim() || null,
+      observacao: f.observacao || observacao.trim() || null,
+      ...(classificar ? { destino, obra_id: destino === 'obra' ? obraId : null, categoria_id: destino === 'empresa' ? categoriaId : null } : {}),
+      ...(existentes.length > 0 ? { dispensa_comprovante: null } : {}),
+    }).eq('id', f.id)
+    const { error: e2 } = e1 ? { error: null } : await sb.from('cartao_comprovantes').update({ lancamento_id: f.id }).eq('lancamento_id', l.id)
+    const { error: e3 } = e1 || e2 ? { error: null } : await sb.from('cartao_lancamentos').delete().eq('id', l.id)
+    setJuntando(false)
+    const erro = e1 ?? e2 ?? e3
+    if (erro) { alert(mensagemErro(erro, 'Erro ao juntar com a linha da fatura')); return }
+    onSaved()
+  }
 
   const totalArquivos = existentes.length + novos.length
 
@@ -138,6 +178,26 @@ export default function ModalLancamento({ lancamento, competencia, obras, catego
             <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
               Este mês está fechado. Reabra o mês para alterar os gastos.
             </p>
+          )}
+          {linhasFatura.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 space-y-2">
+              <p className="text-xs text-amber-900">
+                Este gasto está <strong>fora da fatura</strong>. Se ele for uma destas linhas da fatura, junte os dois para não contar em dobro:
+              </p>
+              {linhasFatura.map(f => (
+                <div key={f.id} className="flex items-center gap-2 bg-white rounded-lg border border-[#E2E8F0] px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-[#0F172A] truncate">{f.estabelecimento}{f.parcela ? <span className="text-[#94A3B8]"> · {f.parcela}</span> : null}</p>
+                    <p className="text-xs text-[#94A3B8]">{formatarData(f.data)} · fatura de {formatarCompetencia(f.competencia)}{f.comprovantes.length > 0 ? ' · já tem comprovante' : ''}</p>
+                  </div>
+                  <span className="text-sm font-semibold text-[#0F172A] shrink-0">{formatarMoeda(f.valor)}</span>
+                  <button type="button" onClick={() => juntar(f)} disabled={juntando}
+                    className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50">
+                    {juntando ? <Loader2 size={12} className="animate-spin" /> : <Link2 size={12} />} Juntar
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
           {!l && (
             <p className="text-xs text-[#64748B] bg-[#F8FAFC] rounded-lg px-3 py-2">

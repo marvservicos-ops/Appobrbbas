@@ -7,7 +7,7 @@ import { mensagemErro } from '@/lib/erros'
 import { formatarCompetencia, formatarData } from '@/lib/datas'
 import { formatarMoeda } from '@/lib/numero'
 import {
-  SELECT_LANCAMENTO, chaveEstabelecimento, linhaRepetida, mesmoGasto, parcelaAnterior,
+  SELECT_LANCAMENTO, chaveEstabelecimento, linhaRepetida, mesDaFatura, mesmoGasto, parcelaAnterior,
   type Lancamento, type LinhaFatura,
 } from '@/lib/cartao'
 
@@ -69,10 +69,10 @@ export default function ModalImportarFatura({ competencia, onClose, onSaved }: {
     if (lidas.length === 0) { alert('Não achei lançamentos neste arquivo.'); return }
     setExistentes((ex.data ?? []) as Lancamento[])
     setLinhas(lidas)
-    if (res.json.vencimento) {
-      setVencimento(res.json.vencimento)
-      setComp(String(res.json.vencimento).slice(0, 7))
-    }
+    // O mês da fatura é o do fechamento (última compra), não o do vencimento
+    const mes = mesDaFatura(lidas)
+    if (mes) setComp(mes)
+    if (res.json.vencimento) setVencimento(res.json.vencimento)
   }
 
   // Decide o que fazer com cada linha (refaz se mudar o mês da fatura)

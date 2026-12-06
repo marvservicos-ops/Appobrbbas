@@ -1,7 +1,7 @@
 // Cartão corporativo: tipos e regras compartilhadas entre a tela, a leitura
 // da fatura e a leitura dos comprovantes.
 
-import { diasEntre } from '@/lib/datas'
+import { diasEntre, hojeLocal } from '@/lib/datas'
 
 export const BUCKET_CARTAO = 'cartao-comprovantes'
 
@@ -80,6 +80,31 @@ export function lerParcela(p: string | null | undefined): { atual: number; total
 
 const centavos = (v: number) => Math.round(v * 100)
 
+const trocarAno = (d: string, delta: number) => `${Number(d.slice(0, 4)) + delta}${d.slice(4)}`
+
+// Distância em dias entre duas datas, perdoando o ano errado: a IA às vezes lê
+// "09/11" de um cupom ou planilha sem ano e chuta o ano anterior.
+export function diasSemAno(a: string, b: string): number {
+  return Math.min(...[0, -1, 1].map(n => Math.abs(diasEntre(a, trocarAno(b, n)))))
+}
+
+// Corrige o ano de uma data lida pela IA: nada de compra lá na frente
+// (depois da referência) nem mais antiga que maxDiasAntes.
+export function ajustarAno(data: string, referencia: string = hojeLocal(), maxDiasAntes = 200): string {
+  let d = data
+  for (let i = 0; i < 5 && diasEntre(referencia, d) > 45; i++) d = trocarAno(d, -1)
+  for (let i = 0; i < 5 && diasEntre(d, referencia) > maxDiasAntes && diasEntre(referencia, trocarAno(d, 1)) <= 45; i++) d = trocarAno(d, 1)
+  return d
+}
+
+// Mês da fatura (aaaa-mm) pelas compras: o mês em que ela fecha, que é o da
+// compra mais recente. A fatura que vai de 23/10 a 22/11 é a de novembro,
+// mesmo vencendo em dezembro.
+export function mesDaFatura(linhas: LinhaFatura[]): string | null {
+  const datas = linhas.filter(l => l.valor > 0).map(l => l.data).sort()
+  return datas.length > 0 ? datas[datas.length - 1].slice(0, 7) : null
+}
+
 // Quanto o comprovante combina com o gasto (0 = não combina). O valor tem que
 // bater — o da parcela ou o total da compra parcelada; a data só desempata.
 export function pontuarComprovante(c: ComprovanteLido, l: Pick<Lancamento, 'valor' | 'data' | 'parcela' | 'estabelecimento'>): number {
@@ -90,7 +115,7 @@ export function pontuarComprovante(c: ComprovanteLido, l: Pick<Lancamento, 'valo
   if (!bateValor && !bateTotal) return 0
   let pontos = 50
   if (c.data) {
-    const dias = Math.abs(diasEntre(c.data, l.data))
+    const dias = diasSemAno(c.data, l.data)
     if (dias <= 1) pontos += 40
     else if (dias <= 5) pontos += 25
     else if (dias <= 40) pontos += 5
@@ -105,7 +130,7 @@ export function pontuarComprovante(c: ComprovanteLido, l: Pick<Lancamento, 'valo
 
 // Gasto lançado antes da fatura que corresponde a esta linha da fatura
 export function mesmoGasto(linha: LinhaFatura, l: Pick<Lancamento, 'valor' | 'data'>): boolean {
-  return Math.abs(centavos(linha.valor) - centavos(l.valor)) <= 1 && Math.abs(diasEntre(linha.data, l.data)) <= 4
+  return Math.abs(centavos(linha.valor) - centavos(l.valor)) <= 1 && diasSemAno(linha.data, l.data) <= 4
 }
 
 // Mesma linha já importada (reimportar a fatura não duplica)

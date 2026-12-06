@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import { exigirUsuarioAtivo } from '@/lib/apiAuth'
 import { extrairJson, gerarComFallback, transitorio } from '@/lib/gemini'
-import type { ComprovanteLido } from '@/lib/cartao'
+import { ajustarAno, type ComprovanteLido } from '@/lib/cartao'
+import { hojeLocal } from '@/lib/datas'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -42,11 +43,11 @@ export async function POST(req: NextRequest) {
     const buffer = Buffer.from(await file.arrayBuffer())
     const parte = { inlineData: { mimeType: ehPdf ? 'application/pdf' : file.type, data: buffer.toString('base64') } }
 
-    const result = await gerarComFallback(new GoogleGenerativeAI(apiKey), apiKey, [parte, PROMPT])
+    const result = await gerarComFallback(new GoogleGenerativeAI(apiKey), apiKey, [parte, `${PROMPT}\nHoje é ${hojeLocal()}: se a data vier sem ano, é a compra mais recente com aquele dia e mês.`])
     const l = (extrairJson(result.response.text()) ?? {}) as Partial<ComprovanteLido>
     const valor = Number(l.valor)
     const lido: ComprovanteLido = {
-      data: /^\d{4}-\d{2}-\d{2}$/.test(String(l.data ?? '')) ? String(l.data) : null,
+      data: /^\d{4}-\d{2}-\d{2}$/.test(String(l.data ?? '')) ? ajustarAno(String(l.data)) : null,
       valor: Number.isFinite(valor) && valor > 0 ? Math.round(valor * 100) / 100 : null,
       estabelecimento: l.estabelecimento ? String(l.estabelecimento).trim() : null,
       cnpj: String(l.cnpj ?? '').replace(/\D/g, '') || null,
