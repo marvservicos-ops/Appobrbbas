@@ -129,8 +129,30 @@ export function pontuarComprovante(c: ComprovanteLido, l: Pick<Lancamento, 'valo
 }
 
 // Gasto lançado antes da fatura que corresponde a esta linha da fatura
-export function mesmoGasto(linha: LinhaFatura, l: Pick<Lancamento, 'valor' | 'data'>): boolean {
+export function mesmoGasto(linha: Pick<LinhaFatura, 'valor' | 'data'>, l: Pick<Lancamento, 'valor' | 'data'>): boolean {
   return Math.abs(centavos(linha.valor) - centavos(l.valor)) <= 1 && diasSemAno(linha.data, l.data) <= 4
+}
+
+// No mesmo mês, gastos lançados à mão que são a mesma compra de uma linha da
+// fatura (valor igual, data a até 4 dias, perdoando ano trocado). Cada linha
+// da fatura pega no máximo um gasto; a mais próxima e sem comprovante primeiro.
+export function duplicadosDaFatura(lancamentos: Lancamento[]): { manual: Lancamento; fatura: Lancamento }[] {
+  const faturas = lancamentos.filter(l => l.na_fatura)
+  const usadas = new Set<string>()
+  const pares: { manual: Lancamento; fatura: Lancamento }[] = []
+  for (const manual of lancamentos.filter(l => !l.na_fatura)) {
+    const fatura = faturas
+      .filter(f => !usadas.has(f.id) && mesmoGasto(f, manual))
+      .sort((a, b) => diasSemAno(a.data, manual.data) - diasSemAno(b.data, manual.data) || a.comprovantes.length - b.comprovantes.length)[0]
+    if (fatura) { usadas.add(fatura.id); pares.push({ manual, fatura }) }
+  }
+  return pares
+}
+
+// Data com o ano corrigido pelo mês da fatura (null se já está certa)
+export function anoCorrigido(l: Pick<Lancamento, 'data' | 'competencia'>): string | null {
+  const certo = ajustarAno(l.data, `${l.competencia}-28`)
+  return certo !== l.data ? certo : null
 }
 
 // Mesma linha já importada (reimportar a fatura não duplica)

@@ -10,7 +10,7 @@ import { MOTIVOS_DISPENSA, SELECT_LANCAMENTO, diasSemAno, type Comprovante, type
 import { formatarMoeda } from '@/lib/numero'
 import { prepararImagem } from '@/lib/utils/imagem'
 import {
-  ACEITA_COMPROVANTE, CamposDestino, abrirArquivo, enviarArquivo, lerComprovante, removerArquivoSeSobrou,
+  ACEITA_COMPROVANTE, CamposDestino, abrirArquivo, enviarArquivo, juntarComFatura, lerComprovante, removerArquivoSeSobrou,
   type CategoriaOpcao, type ObraOpcao,
 } from './comum'
 
@@ -69,18 +69,17 @@ export default function ModalLancamento({ lancamento, competencia, obras, catego
     const sb = createClient()
     const { data: fechado } = await sb.from('cartao_fechamentos').select('competencia').eq('competencia', f.competencia).maybeSingle()
     if (fechado) { setJuntando(false); alert(`A fatura de ${formatarCompetencia(f.competencia)} está fechada. Reabra o mês para juntar.`); return }
-    const classificar = !f.destino && destino
-    const { error: e1 } = await sb.from('cartao_lancamentos').update({
-      descricao: f.descricao || descricao.trim() || null,
-      observacao: f.observacao || observacao.trim() || null,
-      ...(classificar ? { destino, obra_id: destino === 'obra' ? obraId : null, categoria_id: destino === 'empresa' ? categoriaId : null } : {}),
-      ...(existentes.length > 0 ? { dispensa_comprovante: null } : {}),
-    }).eq('id', f.id)
-    const { error: e2 } = e1 ? { error: null } : await sb.from('cartao_comprovantes').update({ lancamento_id: f.id }).eq('lancamento_id', l.id)
-    const { error: e3 } = e1 || e2 ? { error: null } : await sb.from('cartao_lancamentos').delete().eq('id', l.id)
+    try {
+      await juntarComFatura({
+        id: l.id, descricao: descricao.trim() || null, observacao: observacao.trim() || null, comprovantes: existentes,
+        destino, obra_id: destino === 'obra' ? obraId : null, categoria_id: destino === 'empresa' ? categoriaId : null,
+      }, f)
+    } catch (err) {
+      setJuntando(false)
+      alert(mensagemErro(err as Error, 'Erro ao juntar com a linha da fatura'))
+      return
+    }
     setJuntando(false)
-    const erro = e1 ?? e2 ?? e3
-    if (erro) { alert(mensagemErro(erro, 'Erro ao juntar com a linha da fatura')); return }
     onSaved()
   }
 

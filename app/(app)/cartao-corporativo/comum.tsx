@@ -93,3 +93,25 @@ export function CamposDestino({ destino, obraId, categoriaId, obras, categorias,
     </div>
   )
 }
+
+// Junta um gasto lançado à mão com a linha da fatura que é a mesma compra.
+// Fica a linha da fatura (dado do banco): recebe os comprovantes e o que
+// estiver vazio nela (descrição, observação, classificação); o manual é apagado.
+export async function juntarComFatura(
+  manual: Pick<Lancamento, 'id' | 'descricao' | 'observacao' | 'destino' | 'obra_id' | 'categoria_id' | 'comprovantes'>,
+  fatura: Lancamento,
+) {
+  const sb = createClient()
+  const classificar = !fatura.destino && manual.destino
+  const { error: e1 } = await sb.from('cartao_lancamentos').update({
+    descricao: fatura.descricao || manual.descricao || null,
+    observacao: fatura.observacao || manual.observacao || null,
+    ...(classificar ? { destino: manual.destino, obra_id: manual.obra_id, categoria_id: manual.categoria_id } : {}),
+    ...(manual.comprovantes.length > 0 ? { dispensa_comprovante: null } : {}),
+  }).eq('id', fatura.id)
+  if (e1) throw e1
+  const { error: e2 } = await sb.from('cartao_comprovantes').update({ lancamento_id: fatura.id }).eq('lancamento_id', manual.id)
+  if (e2) throw e2
+  const { error: e3 } = await sb.from('cartao_lancamentos').delete().eq('id', manual.id)
+  if (e3) throw e3
+}

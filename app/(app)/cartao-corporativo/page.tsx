@@ -11,8 +11,8 @@ import { useAccess } from '@/lib/useAccess'
 import { mensagemErro } from '@/lib/erros'
 import { formatarCompetencia, formatarData, mesLocal } from '@/lib/datas'
 import { formatarMoeda } from '@/lib/numero'
-import { SELECT_LANCAMENTO, semClassificacao, situacao, type Lancamento } from '@/lib/cartao'
-import { enviarArquivo, lerComprovante, removerArquivoSeSobrou, ACEITA_COMPROVANTE, type CategoriaOpcao, type ObraOpcao } from './comum'
+import { SELECT_LANCAMENTO, anoCorrigido, duplicadosDaFatura, semClassificacao, situacao, type Lancamento } from '@/lib/cartao'
+import { juntarComFatura, enviarArquivo, lerComprovante, removerArquivoSeSobrou, ACEITA_COMPROVANTE, type CategoriaOpcao, type ObraOpcao } from './comum'
 import ModalLancamento from './ModalLancamento'
 import ModalImportarFatura from './ModalImportarFatura'
 import ModalComprovantes from './ModalComprovantes'
@@ -41,6 +41,7 @@ export default function CartaoCorporativoPage() {
   const [modalFatura, setModalFatura] = useState(false)
   const [modalComprovantes, setModalComprovantes] = useState(false)
   const [anexando, setAnexando] = useState<string | null>(null)
+  const [arrumando, setArrumando] = useState(false)
   const anexarRef = useRef<HTMLInputElement>(null)
   const anexarPara = useRef<Lancamento | null>(null)
 
@@ -90,6 +91,34 @@ export default function CartaoCorporativoPage() {
       alert(mensagemErro(err as Error, 'Não foi possível anexar o comprovante'))
     }
     setAnexando(null)
+    load()
+  }
+
+  // Junta os gastos manuais que repetem uma linha da fatura e corrige o ano
+  // dos que a IA leu errado (ex.: 09/11/2025 numa fatura de 2026)
+  async function arrumar() {
+    const pares = duplicadosDaFatura(lancamentos)
+    const juntados = new Set(pares.map(p => p.manual.id))
+    const anos = lancamentos.filter(l => !l.na_fatura && !juntados.has(l.id)).flatMap(l => {
+      const data = anoCorrigido(l)
+      return data ? [{ l, data }] : []
+    })
+    const partes = [
+      pares.length && `juntar ${pares.length} gasto${pares.length !== 1 ? 's' : ''} lançado${pares.length !== 1 ? 's' : ''} à mão com a linha da fatura (${pares.map(p => formatarMoeda(p.fatura.valor)).join(', ')})`,
+      anos.length && `corrigir o ano de ${anos.length} data${anos.length !== 1 ? 's' : ''}`,
+    ].filter(Boolean)
+    if (!confirm(`Vou ${partes.join(' e ')}. Os comprovantes e a classificação passam para a linha da fatura. Continuar?`)) return
+    setArrumando(true)
+    try {
+      for (const p of pares) await juntarComFatura(p.manual, p.fatura)
+      for (const { l, data } of anos) {
+        const { error } = await createClient().from('cartao_lancamentos').update({ data }).eq('id', l.id)
+        if (error) throw error
+      }
+    } catch (err) {
+      alert(mensagemErro(err as Error, 'Parte dos gastos não foi arrumada'))
+    }
+    setArrumando(false)
     load()
   }
 
@@ -158,6 +187,9 @@ export default function CartaoCorporativoPage() {
   const comprovados = lancamentos.filter(l => situacao(l) !== 'pendente')
   const semClass = lancamentos.filter(semClassificacao)
   const foraDaFatura = lancamentos.filter(l => !l.na_fatura)
+  const duplicados = duplicadosDaFatura(lancamentos)
+  const juntaveis = new Set(duplicados.map(p => p.manual.id))
+  const anosErrados = foraDaFatura.filter(l => !juntaveis.has(l.id) && anoCorrigido(l))
   const soma = (ls: Lancamento[]) => ls.reduce((s, l) => s + l.valor, 0)
   const pct = lancamentos.length ? Math.round((comprovados.length / lancamentos.length) * 100) : 0
 
@@ -257,10 +289,24 @@ export default function CartaoCorporativoPage() {
               </div>
             )}
 
-            {foraDaFatura.length > 0 && (
+            {(duplicados.length > 0 || anosErrados.length > 0) && !fechado && (
+              <div className="text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 mb-4 flex flex-col sm:flex-row sm:items-center gap-2">
+                <AlertTriangle size={14} className="shrink-0 hidden sm:block" />
+                <p className="flex-1">
+                  {duplicados.length > 0 && <>{duplicados.length} gasto{duplicados.length !== 1 ? 's' : ''} lançado{duplicados.length !== 1 ? 's' : ''} à mão {duplicados.length !== 1 ? 'são' : 'é'} a mesma compra de uma linha da fatura e {duplicados.length !== 1 ? 'estão' : 'está'} contando em dobro. </>}
+                  {anosErrados.length > 0 && <>{anosErrados.length} gasto{anosErrados.length !== 1 ? 's estão' : ' está'} com o ano da data errado. </>}
+                </p>
+                <button onClick={arrumar} disabled={arrumando}
+                  className="shrink-0 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700 disabled:opacity-60">
+                  {arrumando && <Loader2 size={12} className="animate-spin" />} Arrumar
+                </button>
+              </div>
+            )}
+
+            {foraDaFatura.length > juntaveis.size && (
               <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-4 flex items-start gap-2">
                 <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-                {foraDaFatura.length} gasto{foraDaFatura.length !== 1 ? 's' : ''} lançado{foraDaFatura.length !== 1 ? 's' : ''} à mão ainda não apareceu na fatura. Ao importar a fatura, eles se juntam sozinhos à linha certa.
+                {foraDaFatura.length - juntaveis.size} gasto{foraDaFatura.length - juntaveis.size !== 1 ? 's' : ''} lançado{foraDaFatura.length - juntaveis.size !== 1 ? 's' : ''} à mão ainda não apareceu na fatura. Ao importar a fatura, eles se juntam sozinhos à linha certa; se não juntar, abra o gasto e use “Juntar”.
               </p>
             )}
 
