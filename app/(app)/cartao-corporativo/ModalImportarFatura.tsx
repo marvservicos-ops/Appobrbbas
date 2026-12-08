@@ -8,8 +8,7 @@ import { formatarCompetencia, formatarData } from '@/lib/datas'
 import { formatarMoeda } from '@/lib/numero'
 import {
   SELECT_LANCAMENTO, chaveEstabelecimento, linhaRepetida, mesDaFatura, mesmoGasto, parcelaAnterior,
-  type Lancamento, type LinhaFatura,
-} from '@/lib/cartao'
+  type Lancamento, type LinhaFatura, colunasClassificacao } from '@/lib/cartao'
 
 type Acao =
   | { tipo: 'repetida' }
@@ -121,7 +120,7 @@ export default function ModalImportarFatura({ competencia, onClose, onSaved }: {
           competencia: comp, data: linha.data, estabelecimento: linha.estabelecimento, valor: linha.valor,
           parcela: linha.parcela, na_fatura: true,
           descricao: ehParcela ? h.descricao : null,
-          destino: h?.destino ?? null, obra_id: h?.obra_id ?? null, categoria_id: h?.categoria_id ?? null,
+          ...colunasClassificacao({ destino: h?.destino ?? null, obra_id: h?.obra_id ?? null, categoria_id: h?.categoria_id ?? null, contrato_manutencao_id: h?.contrato_manutencao_id ?? null }),
           dispensa_comprovante: acao.dispensa ?? null,
         }).select('id').single()
         if (error || !novo) throw error

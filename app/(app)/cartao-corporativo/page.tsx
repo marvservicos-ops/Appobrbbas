@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle, Building2, Camera, CheckCircle2, ChevronLeft, ChevronRight, Download, FileUp, Loader2,
-  Lock, LockOpen, Paperclip, Plus, RefreshCw, Search, Wrench,
+  Lock, LockOpen, Paperclip, Plus, RefreshCw, Search, Thermometer, Wrench,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { SELECT_MANUTENCAO_OPCAO, nomeManutencao, type ManutencaoOpcao } from '@/lib/manutencaoOpcoes'
 import Topbar from '@/components/Topbar'
 import { useAccess } from '@/lib/useAccess'
 import { mensagemErro } from '@/lib/erros'
@@ -31,6 +32,7 @@ export default function CartaoCorporativoPage() {
   const [lancamentos, setLancamentos] = useState<Lancamento[]>([])
   const [fechamento, setFechamento] = useState<{ fechado_em: string } | null>(null)
   const [obras, setObras] = useState<ObraOpcao[]>([])
+  const [manutencoes, setManutencoes] = useState<ManutencaoOpcao[]>([])
   const [categorias, setCategorias] = useState<CategoriaOpcao[]>([])
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
@@ -45,6 +47,12 @@ export default function CartaoCorporativoPage() {
   const anexarRef = useRef<HTMLInputElement>(null)
   const anexarPara = useRef<Lancamento | null>(null)
 
+  // Link de outra tela pode abrir num mês específico (?mes=2026-11)
+  useEffect(() => {
+    const m = new URLSearchParams(window.location.search).get('mes')
+    if (m && /^\d{4}-\d{2}$/.test(m)) setMes(m)
+  }, [])
+
   useEffect(() => {
     if (!accessLoading && isAdmin) load()
   }, [accessLoading, isAdmin, mes]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -52,11 +60,12 @@ export default function CartaoCorporativoPage() {
   async function load() {
     setLoading(true); setErro(null)
     const sb = createClient()
-    const [lanRes, fecRes, obrRes, catRes] = await Promise.all([
+    const [lanRes, fecRes, obrRes, catRes, manRes] = await Promise.all([
       sb.from('cartao_lancamentos').select(SELECT_LANCAMENTO).eq('competencia', mes).order('data').order('created_at'),
       sb.from('cartao_fechamentos').select('fechado_em').eq('competencia', mes).maybeSingle(),
       sb.from('obras').select('id, titulo, status').order('titulo'),
       sb.from('categorias_administrativas').select('id, nome, cor').order('nome'),
+      sb.from('contratos_manutencao').select(SELECT_MANUTENCAO_OPCAO),
     ])
     const e = lanRes.error ?? fecRes.error ?? obrRes.error ?? catRes.error
     if (e) { setErro(mensagemErro(e, 'Não foi possível carregar o cartão corporativo')); setLoading(false); return }
@@ -64,6 +73,7 @@ export default function CartaoCorporativoPage() {
     setFechamento(fecRes.data)
     setObras((obrRes.data ?? []) as ObraOpcao[])
     setCategorias((catRes.data ?? []) as CategoriaOpcao[])
+    setManutencoes((manRes.data ?? []) as unknown as ManutencaoOpcao[])
     setLoading(false)
   }
 
@@ -147,6 +157,7 @@ export default function CartaoCorporativoPage() {
   function nomeDestino(l: Lancamento): string | null {
     if (l.destino === 'obra') return obras.find(o => o.id === l.obra_id)?.titulo ?? null
     if (l.destino === 'empresa') return categorias.find(c => c.id === l.categoria_id)?.nome ?? null
+    if (l.destino === 'manutencao') return nomeManutencao(manutencoes.find(m => m.id === l.contrato_manutencao_id)) || null
     return null
   }
 
@@ -157,7 +168,7 @@ export default function CartaoCorporativoPage() {
       Estabelecimento: l.estabelecimento,
       Parcela: l.parcela ?? '',
       'O que foi comprado': l.descricao ?? '',
-      Destino: l.destino === 'obra' ? `Obra: ${nomeDestino(l) ?? '—'}` : l.destino === 'empresa' ? `Empresa: ${nomeDestino(l) ?? '—'}` : '',
+      Destino: l.destino === 'obra' ? `Obra: ${nomeDestino(l) ?? '—'}` : l.destino === 'manutencao' ? `Manutenção: ${nomeDestino(l) ?? '—'}` : l.destino === 'empresa' ? `Empresa: ${nomeDestino(l) ?? '—'}` : '',
       Valor: l.valor,
       Comprovante: situacao(l) === 'comprovado' ? `Sim (${l.comprovantes.length})` : situacao(l) === 'dispensado' ? `Dispensado: ${l.dispensa_comprovante}` : 'Falta',
       'Na fatura': l.na_fatura ? 'Sim' : 'Não',
@@ -353,8 +364,8 @@ export default function CartaoCorporativoPage() {
                         <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
                           {l.descricao && <span className="text-xs text-[#94A3B8] truncate max-w-[200px]">{l.estabelecimento}</span>}
                           {destinoNome ? (
-                            <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded ${l.destino === 'obra' ? 'bg-blue-50 text-blue-700' : 'bg-violet-50 text-violet-700'}`}>
-                              {l.destino === 'obra' ? <Wrench size={10} /> : <Building2 size={10} />}{destinoNome}
+                            <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded ${l.destino === 'obra' ? 'bg-blue-50 text-blue-700' : l.destino === 'manutencao' ? 'bg-sky-50 text-sky-700' : 'bg-violet-50 text-violet-700'}`}>
+                              {l.destino === 'obra' ? <Wrench size={10} /> : l.destino === 'manutencao' ? <Thermometer size={10} /> : <Building2 size={10} />}{destinoNome}
                             </span>
                           ) : (
                             <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[#F1F5F9] text-[#64748B]">Sem classificação</span>
@@ -389,7 +400,7 @@ export default function CartaoCorporativoPage() {
       </div>
 
       {modalGasto && (
-        <ModalLancamento lancamento={modalGasto.l} competencia={mes} obras={obras} categorias={categorias}
+        <ModalLancamento lancamento={modalGasto.l} competencia={mes} obras={obras} manutencoes={manutencoes} categorias={categorias}
           bloqueado={fechado} onClose={() => setModalGasto(null)} onSaved={() => { setModalGasto(null); load() }} />
       )}
       {modalFatura && (

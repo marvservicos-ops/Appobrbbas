@@ -24,9 +24,10 @@ export interface Lancamento {
   valor: number
   parcela: string | null
   descricao: string | null
-  destino: 'obra' | 'empresa' | null
+  destino: 'obra' | 'empresa' | 'manutencao' | null
   obra_id: string | null
   categoria_id: string | null
+  contrato_manutencao_id?: string | null
   na_fatura: boolean
   dispensa_comprovante: string | null
   observacao: string | null
@@ -65,6 +66,28 @@ export function situacao(l: Pick<Lancamento, 'comprovantes' | 'dispensa_comprova
 // Pronto para fechar: tem comprovante (ou dispensa) e foi classificado
 export const semClassificacao = (l: Lancamento) =>
   !l.destino || (l.destino === 'obra' && !l.obra_id) || (l.destino === 'empresa' && !l.categoria_id)
+  || (l.destino === 'manutencao' && !l.contrato_manutencao_id)
+
+// Classificação de um gasto: obra, contrato de manutenção ou categoria da empresa
+export interface Classificacao {
+  destino: Lancamento['destino']
+  obra_id: string | null
+  categoria_id: string | null
+  contrato_manutencao_id?: string | null
+}
+
+// Colunas a gravar. contrato_manutencao_id só vai quando é usado (ou precisa
+// ser limpo), para não quebrar o banco que ainda não rodou a migração
+// 2026_12_08_vinculo_manutencao.sql
+export function colunasClassificacao(c: Classificacao, tinhaManutencao = false) {
+  const manut = c.destino === 'manutencao' ? c.contrato_manutencao_id ?? null : null
+  return {
+    destino: c.destino,
+    obra_id: c.destino === 'obra' ? c.obra_id : null,
+    categoria_id: c.destino === 'empresa' ? c.categoria_id : null,
+    ...(manut || tinhaManutencao ? { contrato_manutencao_id: manut } : {}),
+  }
+}
 
 // "POSTO SHELL 123*" e "Posto Shell  123" viram a mesma chave
 export const chaveEstabelecimento = (s: string) =>

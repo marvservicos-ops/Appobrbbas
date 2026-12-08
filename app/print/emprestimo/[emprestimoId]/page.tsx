@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { nomeManutencao, type ManutencaoOpcao } from '@/lib/manutencaoOpcoes'
 import { PrintCarregando, PrintNaoEncontrado } from '../../Estados'
 import { FerramentaEmprestimo, FerramentaEmprestimoItem } from '@/lib/types'
 
@@ -17,6 +18,7 @@ export default function EmprestimoPrintPage() {
     endereco: 'Estrada do Rio Grande, 268 – Taquara, Rio de Janeiro/RJ',
   })
   const [loading, setLoading] = useState(true)
+  const [manutencao, setManutencao] = useState('')
 
   useEffect(() => {
     async function load() {
@@ -27,6 +29,12 @@ export default function EmprestimoPrintPage() {
           supabase.from('ferramenta_emprestimo_itens').select('*, ferramenta:ferramentas(*)').eq('emprestimo_id', emprestimoId),
           supabase.from('configuracoes_empresa').select('valor').eq('chave', 'dados_empresa').maybeSingle(),
         ])
+        // Contrato de manutenção de destino (coluna existe só depois da migração 2026_12_08)
+        const manutId = (emp as { contrato_manutencao_id?: string | null } | null)?.contrato_manutencao_id
+        if (manutId) {
+          const { data: m } = await supabase.from('contratos_manutencao').select('id, numero_contrato, ativo, empresa:empresas(razao_social, apelido)').eq('id', manutId).maybeSingle()
+          setManutencao(m ? nomeManutencao(m as unknown as ManutencaoOpcao) : 'Contrato de manutenção')
+        }
         setEmprestimo(emp as unknown as FerramentaEmprestimo)
         setItens((its ?? []) as unknown as FerramentaEmprestimoItem[])
         if (dadosEmpresa?.valor) setEmpresa(e => ({ ...e, ...(dadosEmpresa.valor as object) }))
@@ -118,6 +126,12 @@ export default function EmprestimoPrintPage() {
               <tr>
                 <td style={s.th}>Obra</td>
                 <td style={s.td}>{emprestimo.obra.titulo}</td>
+              </tr>
+            )}
+            {manutencao && (
+              <tr>
+                <td style={s.th}>Manutenção</td>
+                <td style={s.td}>{manutencao}</td>
               </tr>
             )}
             {emprestimo.observacoes && (

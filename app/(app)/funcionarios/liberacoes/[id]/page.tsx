@@ -10,13 +10,14 @@ import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import * as XLSX from 'xlsx'
 import {
-  ArrowLeft, Loader2, Search, Trash2, Plus, UserPlus, Car, X, Send, Save, Download, AlertTriangle, CheckCircle2, RotateCcw, Building2, MapPin,
+  ArrowLeft, Loader2, Search, Trash2, Plus, UserPlus, Car, X, Send, Save, Download, AlertTriangle, CheckCircle2, RotateCcw, Building2, MapPin, Thermometer,
 } from 'lucide-react'
 import Topbar from '@/components/Topbar'
 import { createClient } from '@/lib/supabase/client'
 import { useAccess } from '@/lib/useAccess'
 import { diasEntre, formatarData, hojeLocal, somarDias } from '@/lib/datas'
 import { mensagemErro } from '@/lib/erros'
+import { SELECT_MANUTENCAO_OPCAO, nomeManutencao, ordenarManutencoes, type ManutencaoOpcao } from '@/lib/manutencaoOpcoes'
 import {
   assuntoPadrao, extrairEmails, htmlTabelas, mensagemPadrao, nomeArquivoExcel, novaChave, pendenciasEnvio, planilhaLiberacao,
   type DadosLiberacao, type Liberacao, type LiberacaoFuncionario, type LiberacaoMotorista, type LiberacaoVeiculo,
@@ -27,11 +28,12 @@ interface ClienteOpt { id: string; nome: string; email: string | null; tipo: str
 interface EmpresaOpt { id: string; razao_social: string; apelido: string | null }
 interface FuncOpt { id: string; nome: string; cpf: string | null; funcao: string | null; cargo: string | null }
 interface VeicOpt { id: string; nome: string; placa: string; cor: string | null }
-type Anterior = Pick<Liberacao, 'id' | 'obra_id' | 'local_nome' | 'local_endereco' | 'local_cliente' | 'destinatarios' | 'cc' | 'created_at'>
+type Anterior = Pick<Liberacao, 'id' | 'obra_id' | 'contrato_manutencao_id' | 'local_nome' | 'local_endereco' | 'local_cliente' | 'destinatarios' | 'cc' | 'created_at'>
 
 interface Form {
-  modoLocal: 'obra' | 'avulso'
+  modoLocal: 'obra' | 'manutencao' | 'avulso'
   obra_id: string
+  contrato_manutencao_id: string
   local_nome: string
   local_endereco: string
   local_cliente: string
@@ -50,7 +52,7 @@ interface Form {
 
 const hoje = hojeLocal()
 const FORM_VAZIO: Form = {
-  modoLocal: 'obra', obra_id: '', local_nome: '', local_endereco: '', local_cliente: '',
+  modoLocal: 'obra', obra_id: '', contrato_manutencao_id: '', local_nome: '', local_endereco: '', local_cliente: '',
   data_inicio: hoje, data_fim: hoje, horario: '', funcionarios: [], veiculos: [],
   destinatarios: [], cc: [], assunto: '', mensagem: '', assuntoEditado: false, mensagemEditada: false,
 }
@@ -67,8 +69,9 @@ function formDe(l: Liberacao, duplicando: boolean): Form {
   const assuntoEditado = !duplicando && l.assunto !== assuntoPadrao(l)
   const mensagemEditada = !duplicando && l.mensagem !== mensagemPadrao(l)
   return {
-    modoLocal: l.obra_id ? 'obra' : 'avulso',
+    modoLocal: l.obra_id ? 'obra' : l.contrato_manutencao_id ? 'manutencao' : 'avulso',
     obra_id: l.obra_id ?? '',
+    contrato_manutencao_id: l.contrato_manutencao_id ?? '',
     local_nome: l.local_nome ?? '',
     local_endereco: l.local_endereco ?? '',
     local_cliente: l.local_cliente ?? '',
@@ -94,6 +97,7 @@ function EditorLiberacao() {
   const [registro, setRegistro] = useState<Liberacao | null>(null)
   const [f, setF] = useState<Form>(FORM_VAZIO)
   const [obras, setObras] = useState<ObraOpt[]>([])
+  const [manutencoes, setManutencoes] = useState<ManutencaoOpcao[]>([])
   const [clientes, setClientes] = useState<ClienteOpt[]>([])
   const [empresas, setEmpresas] = useState<EmpresaOpt[]>([])
   const [funcsCad, setFuncsCad] = useState<FuncOpt[]>([])
@@ -117,17 +121,20 @@ function EditorLiberacao() {
     async function load() {
       const sb = createClient()
       const origemId = params.id !== 'nova' ? params.id : duplicarId
-      const [ob, cl, em, fu, ve, an, origem] = await Promise.all([
+      const [ob, cl, em, fu, ve, an, origem, ma] = await Promise.all([
         sb.from('obras').select('id, titulo, endereco, status, cliente_id, gestor_id, comprador_id').order('titulo'),
         sb.from('clientes').select('id, nome, email, tipo, empresa_id').order('nome'),
         sb.from('empresas').select('id, razao_social, apelido'),
         sb.from('funcionarios').select('id, nome, cpf, funcao, cargo').eq('ativo', true).order('nome'),
         sb.from('veiculos').select('id, nome, placa, cor').eq('ativo', true).order('nome'),
-        sb.from('liberacoes').select('id, obra_id, local_nome, local_endereco, local_cliente, destinatarios, cc, created_at').order('created_at', { ascending: false }).limit(300),
+        // '*': traz contrato_manutencao_id quando a migração 2026_12_08 já rodou, sem quebrar antes dela
+        sb.from('liberacoes').select('*').order('created_at', { ascending: false }).limit(300),
         origemId ? sb.from('liberacoes').select('*').eq('id', origemId).maybeSingle() : Promise.resolve({ data: null, error: null }),
+        sb.from('contratos_manutencao').select(SELECT_MANUTENCAO_OPCAO),
       ])
       if (an.error) setErro(`${mensagemErro(an.error, 'Erro ao carregar')} Confira se a migração 2026_11_06_liberacoes.sql já foi rodada.`)
       setObras((ob.data ?? []) as ObraOpt[])
+      setManutencoes((ma.data ?? []) as unknown as ManutencaoOpcao[])
       setClientes((cl.data ?? []) as ClienteOpt[])
       setEmpresas((em.data ?? []) as EmpresaOpt[])
       setFuncsCad((fu.data ?? []) as FuncOpt[])
@@ -166,7 +173,7 @@ function EditorLiberacao() {
     rotulo: [c.nome, c.tipo, nomeEmpresa(c.empresa_id)].filter(Boolean).join(' · '),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   })), [clientes, empresas])
-  const locaisAvulsos = useMemo(() => Array.from(new Set(anteriores.filter(a => !a.obra_id && a.local_nome).map(a => a.local_nome))), [anteriores])
+  const locaisAvulsos = useMemo(() => Array.from(new Set(anteriores.filter(a => !a.obra_id && !a.contrato_manutencao_id && a.local_nome).map(a => a.local_nome))), [anteriores])
 
   const set = (patch: Partial<Form>) => setF(x => ({ ...x, ...patch }))
 
@@ -193,9 +200,25 @@ function EditorLiberacao() {
     set(patch)
   }
 
+  function escolherManutencao(contratoId: string) {
+    const m = manutencoes.find(x => x.id === contratoId)
+    if (!m) { set({ contrato_manutencao_id: '', local_nome: '', local_endereco: '', local_cliente: '' }); return }
+    const e = m.empresa
+    const ultima = anteriores.find(a => a.contrato_manutencao_id === m.id)
+    const patch: Partial<Form> = {
+      contrato_manutencao_id: m.id,
+      // Última solicitação desse contrato manda no nome/endereço; senão vem do cadastro do cliente
+      local_nome: ultima?.local_nome || (e?.apelido || e?.razao_social || ''),
+      local_endereco: ultima?.local_endereco ?? [e?.endereco, e?.cidade].filter(Boolean).join(' – '),
+      local_cliente: ultima?.local_cliente ?? (e?.razao_social || ''),
+    }
+    if (!f.destinatarios.length && !f.cc.length && ultima) { patch.destinatarios = ultima.destinatarios; patch.cc = ultima.cc }
+    set(patch)
+  }
+
   function mudarLocalAvulso(nome: string) {
     const patch: Partial<Form> = { local_nome: nome }
-    const ultima = anteriores.find(a => !a.obra_id && a.local_nome.toLowerCase() === nome.trim().toLowerCase())
+    const ultima = anteriores.find(a => !a.obra_id && !a.contrato_manutencao_id && a.local_nome.toLowerCase() === nome.trim().toLowerCase())
     if (ultima) {
       if (!f.local_endereco) patch.local_endereco = ultima.local_endereco ?? ''
       if (!f.local_cliente) patch.local_cliente = ultima.local_cliente ?? ''
@@ -206,7 +229,7 @@ function EditorLiberacao() {
 
   function trocarModo(modo: Form['modoLocal']) {
     if (modo === f.modoLocal) return
-    set({ modoLocal: modo, obra_id: '', local_nome: '', local_endereco: '', local_cliente: '' })
+    set({ modoLocal: modo, obra_id: '', contrato_manutencao_id: '', local_nome: '', local_endereco: '', local_cliente: '' })
   }
 
   // ── Período ──
@@ -271,8 +294,12 @@ function EditorLiberacao() {
     if (!f.data_inicio || !f.data_fim) { setErro('Informe o período.'); return null }
     if (f.data_fim < f.data_inicio) { setErro('A data final está antes da inicial.'); return null }
     if (f.modoLocal === 'obra' && !f.obra_id) { setErro('Escolha a obra ou mude para "Local não cadastrado".'); return null }
+    if (f.modoLocal === 'manutencao' && !f.contrato_manutencao_id) { setErro('Escolha o contrato de manutenção ou mude para "Local não cadastrado".'); return null }
+    const manutId = f.modoLocal === 'manutencao' ? f.contrato_manutencao_id || null : null
     const linha = {
       obra_id: f.modoLocal === 'obra' ? f.obra_id || null : null,
+      // Só grava a coluna quando usada (ou para limpar): banco sem a migração 2026_12_08 não a tem
+      ...(manutId || registro?.contrato_manutencao_id ? { contrato_manutencao_id: manutId } : {}),
       local_nome: dados.local_nome,
       local_endereco: dados.local_endereco,
       local_cliente: dados.local_cliente,
@@ -380,6 +407,9 @@ function EditorLiberacao() {
               <button onClick={() => trocarModo('obra')} className={`flex items-center gap-1 px-3 py-1.5 rounded-md ${f.modoLocal === 'obra' ? 'bg-[#EEF2FF] text-[#4F7CFF] font-medium' : 'text-[#64748B]'}`}>
                 <Building2 size={12} /> Obra cadastrada
               </button>
+              <button onClick={() => trocarModo('manutencao')} className={`flex items-center gap-1 px-3 py-1.5 rounded-md ${f.modoLocal === 'manutencao' ? 'bg-[#EEF2FF] text-[#4F7CFF] font-medium' : 'text-[#64748B]'}`}>
+                <Thermometer size={12} /> Manutenção
+              </button>
               <button onClick={() => trocarModo('avulso')} className={`flex items-center gap-1 px-3 py-1.5 rounded-md ${f.modoLocal === 'avulso' ? 'bg-[#EEF2FF] text-[#4F7CFF] font-medium' : 'text-[#64748B]'}`}>
                 <MapPin size={12} /> Local não cadastrado
               </button>
@@ -390,6 +420,11 @@ function EditorLiberacao() {
               <option value="">Escolha a obra…</option>
               {obrasOrdenadas.map(o => <option key={o.id} value={o.id}>{o.titulo}{o.status === 'Concluída' ? ' (concluída)' : ''}</option>)}
             </select>
+          ) : f.modoLocal === 'manutencao' ? (
+            <select className="field" value={f.contrato_manutencao_id} onChange={e => escolherManutencao(e.target.value)}>
+              <option value="">Escolha o contrato de manutenção…</option>
+              {ordenarManutencoes(manutencoes).map(m => <option key={m.id} value={m.id}>{nomeManutencao(m)}{m.ativo ? '' : ' (encerrado)'}</option>)}
+            </select>
           ) : (
             <div>
               <label className="block text-sm font-medium text-[#374151] mb-1.5">Nome do local</label>
@@ -397,9 +432,9 @@ function EditorLiberacao() {
               <datalist id="locais-avulsos">{locaisAvulsos.map(l => <option key={l} value={l} />)}</datalist>
             </div>
           )}
-          {(f.modoLocal === 'avulso' || f.obra_id) && (
+          {(f.modoLocal === 'avulso' || f.obra_id || f.contrato_manutencao_id) && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {f.modoLocal === 'obra' && (
+              {f.modoLocal !== 'avulso' && (
                 <div className="sm:col-span-2">
                   <label className="block text-sm font-medium text-[#374151] mb-1.5">Nome do local no e-mail</label>
                   <input className="field" value={f.local_nome} onChange={e => set({ local_nome: e.target.value })} />

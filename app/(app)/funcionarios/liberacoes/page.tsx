@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Plus, Pencil, Copy, Loader2, KeyRound, Search, Users, Car, CheckCircle2, FileClock, MapPin } from 'lucide-react'
+import { ArrowLeft, Plus, Pencil, Copy, Loader2, KeyRound, Search, Users, Car, CheckCircle2, FileClock, MapPin, Thermometer } from 'lucide-react'
 import Topbar from '@/components/Topbar'
 import { createClient } from '@/lib/supabase/client'
 import { useAccess } from '@/lib/useAccess'
@@ -102,7 +102,9 @@ export default function LiberacoesPage() {
                       <span>{textoPeriodo(l)}</span>
                       {l.funcionarios.length > 0 && <span className="inline-flex items-center gap-1"><Users size={11} /> {l.funcionarios.length}</span>}
                       {l.veiculos.length > 0 && <span className="inline-flex items-center gap-1"><Car size={11} /> {l.veiculos.map(v => v.placa || v.nome).join(', ')}</span>}
-                      {!l.obra_id && <span className="inline-flex items-center gap-1"><MapPin size={11} /> Local avulso</span>}
+                      {l.contrato_manutencao_id
+                        ? <span className="inline-flex items-center gap-1"><Thermometer size={11} /> Manutenção</span>
+                        : !l.obra_id && <span className="inline-flex items-center gap-1"><MapPin size={11} /> Local avulso</span>}
                     </div>
                     <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1 text-xs">
                       {l.status === 'enviada' ? (

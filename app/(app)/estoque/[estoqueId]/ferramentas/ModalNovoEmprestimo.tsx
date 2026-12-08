@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Ferramenta } from '@/lib/types'
 import { mensagemErro } from '@/lib/erros'
 import { abrirAbaVazia } from './devolucao'
+import { SELECT_MANUTENCAO_OPCAO, nomeManutencao, ordenarManutencoes, type ManutencaoOpcao } from '@/lib/manutencaoOpcoes'
 
 // Dados de um empréstimo já criado, para o modo edição (não mexe nas ferramentas)
 export type EmprestimoEditavel = {
@@ -15,6 +16,7 @@ export type EmprestimoEditavel = {
   funcionario?: { nome: string } | null
   obra_id?: string | null
   obra?: { titulo: string } | null
+  contrato_manutencao_id?: string | null
   data_prevista_devolucao?: string | null
   observacoes?: string | null
 }
@@ -26,7 +28,13 @@ export default function ModalNovoEmprestimo({ ferramentasDisponiveis, emprestimo
   const [funcionarios, setFuncionarios] = useState<{ id: string; nome: string }[]>([])
   const [obras, setObras] = useState<{ id: string; titulo: string }[]>([])
   const [funcionarioId, setFuncionarioId] = useState(emprestimo?.funcionario_id ?? '')
-  const [obraId, setObraId] = useState(emprestimo?.obra_id ?? '')
+  const [manutencoes, setManutencoes] = useState<ManutencaoOpcao[]>([])
+  // Local do empréstimo: 'o:<id>' (obra), 'm:<id>' (contrato de manutenção) ou ''
+  const [local, setLocal] = useState(emprestimo?.obra_id ? `o:${emprestimo.obra_id}` : emprestimo?.contrato_manutencao_id ? `m:${emprestimo.contrato_manutencao_id}` : '')
+  const obraId = local.startsWith('o:') ? local.slice(2) : ''
+  const manutencaoId = local.startsWith('m:') ? local.slice(2) : ''
+  // Só grava contrato_manutencao_id quando usado (ou para limpar): banco sem a migração 2026_12_08 não tem a coluna
+  const colunaManutencao = manutencaoId || emprestimo?.contrato_manutencao_id ? { contrato_manutencao_id: manutencaoId || null } : {}
   const [dataPrevista, setDataPrevista] = useState(emprestimo?.data_prevista_devolucao ?? '')
   const [observacoes, setObservacoes] = useState(emprestimo?.observacoes ?? '')
   const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set())
@@ -39,9 +47,10 @@ export default function ModalNovoEmprestimo({ ferramentasDisponiveis, emprestimo
   useEffect(() => {
     async function load() {
       const supabase = createClient()
-      const [{ data: fs }, { data: obs }] = await Promise.all([
+      const [{ data: fs }, { data: obs }, { data: ms }] = await Promise.all([
         supabase.from('funcionarios').select('id, nome').eq('ativo', true).order('nome'),
         supabase.from('obras').select('id, titulo, status').in('status', ['Em Andamento', 'Aprovada', 'Em Orçamento']).order('titulo'),
+        supabase.from('contratos_manutencao').select(SELECT_MANUTENCAO_OPCAO),
       ])
       const listaF = fs ?? []
       const listaO = obs ?? []
@@ -52,8 +61,11 @@ export default function ModalNovoEmprestimo({ ferramentasDisponiveis, emprestimo
       if (emprestimo?.obra_id && !listaO.some(o => o.id === emprestimo.obra_id)) {
         listaO.unshift({ id: emprestimo.obra_id, titulo: emprestimo.obra?.titulo ?? 'Obra atual', status: '' })
       }
+      // Contratos ativos; na edição, mantém o atual mesmo se encerrado
+      const listaM = ((ms ?? []) as unknown as ManutencaoOpcao[]).filter(m => m.ativo || m.id === emprestimo?.contrato_manutencao_id)
       setFuncionarios(listaF)
       setObras(listaO)
+      setManutencoes(ordenarManutencoes(listaM))
     }
     load()
   }, [emprestimo])
@@ -84,6 +96,7 @@ export default function ModalNovoEmprestimo({ ferramentasDisponiveis, emprestimo
       const { error: updErr } = await supabase.from('ferramenta_emprestimos').update({
         funcionario_id: funcionarioId,
         obra_id: obraId || null,
+        ...colunaManutencao,
         data_prevista_devolucao: dataPrevista || null,
         observacoes: observacoes.trim() || null,
       }).eq('id', emprestimo!.id)
@@ -124,6 +137,7 @@ export default function ModalNovoEmprestimo({ ferramentasDisponiveis, emprestimo
     const { data: novo, error: empErr } = await supabase.from('ferramenta_emprestimos').insert({
       funcionario_id: funcionarioId,
       obra_id: obraId || null,
+      ...colunaManutencao,
       data_prevista_devolucao: dataPrevista || null,
       observacoes: observacoes.trim() || null,
     }).select().single()
@@ -181,10 +195,17 @@ export default function ModalNovoEmprestimo({ ferramentasDisponiveis, emprestimo
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-medium text-[#374151] mb-1.5">Obra (opcional)</label>
-              <select className="field" value={obraId} onChange={e => setObraId(e.target.value)}>
+              <label className="block text-sm font-medium text-[#374151] mb-1.5">Obra ou manutenção (opcional)</label>
+              <select className="field" value={local} onChange={e => setLocal(e.target.value)}>
                 <option value="">Nenhuma</option>
-                {obras.map(o => <option key={o.id} value={o.id}>{o.titulo}</option>)}
+                <optgroup label="Obras">
+                  {obras.map(o => <option key={o.id} value={`o:${o.id}`}>{o.titulo}</option>)}
+                </optgroup>
+                {manutencoes.length > 0 && (
+                  <optgroup label="Manutenções">
+                    {manutencoes.map(m => <option key={m.id} value={`m:${m.id}`}>{nomeManutencao(m)}</option>)}
+                  </optgroup>
+                )}
               </select>
             </div>
             <div>

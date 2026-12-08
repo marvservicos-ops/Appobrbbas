@@ -30,6 +30,7 @@ export interface LiberacaoVeiculo {
 export interface Liberacao {
   id: string
   obra_id: string | null
+  contrato_manutencao_id?: string | null
   local_nome: string
   local_endereco: string | null
   local_cliente: string | null

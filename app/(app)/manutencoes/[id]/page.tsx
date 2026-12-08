@@ -14,6 +14,7 @@ import { ajustarSaldo } from '@/lib/estoque/saldo'
 import ModalContrato from '../ModalContrato'
 import AbaRelatorios from './AbaRelatorios'
 import ObraDespesas from '@/components/ObraDespesas'
+import GastosCartaoManutencao from '@/components/GastosCartaoManutencao'
 
 type Tab = 'relatorios' | 'financeiro' | 'despesas' | 'equipe' | 'equipamentos' | 'estoque'
 const TABS: Tab[] = ['relatorios', 'financeiro', 'despesas', 'equipe', 'equipamentos', 'estoque']
@@ -1311,7 +1312,7 @@ export default function ManutencaoDetalhe() {
             contratoNome={(contrato.empresa as any)?.apelido ?? (contrato.empresa as any)?.razao_social ?? 'Contrato'} />
         )}
         {tab === 'financeiro' && veReceita && <AbaFinanceiro contratoId={id} valorMensal={contrato.valor_mensal} />}
-        {tab === 'despesas' && <ObraDespesas contratoId={id} />}
+        {tab === 'despesas' && <><ObraDespesas contratoId={id} /><GastosCartaoManutencao contratoId={id} /></>}
         {tab === 'equipe' && <AbaEquipe contratoId={id} />}
         {tab === 'equipamentos' && <AbaEquipamentos contratoId={id} />}
         {tab === 'estoque' && <AbaEstoque contratoId={id} onCriticosChange={setCriticosEstoque} />}

@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { mensagemErro } from '@/lib/erros'
 import ModalNovoEmprestimo from './ModalNovoEmprestimo'
 import { devolverItens } from './devolucao'
+import { nomeManutencao, type ManutencaoOpcao } from '@/lib/manutencaoOpcoes'
 
 type EmprestimoRow = {
   id: string
@@ -16,6 +17,8 @@ type EmprestimoRow = {
   observacoes?: string | null
   funcionario?: { nome: string } | null
   obra?: { titulo: string } | null
+  contrato_manutencao_id?: string | null
+  manutencao_nome?: string
   itens: { id: string; ferramenta_id: string; data_devolucao?: string | null; ferramenta?: { nome: string } | null }[]
 }
 
@@ -33,7 +36,7 @@ export default function ModalEmprestimos({ estoqueId, onClose, onChanged }: { es
     const supabase = createClient()
     const { data: itens, error } = await supabase
       .from('ferramenta_emprestimo_itens')
-      .select('id, ferramenta_id, data_devolucao, ferramenta:ferramentas!inner(nome, estoque_id), emprestimo:ferramenta_emprestimos(id, data_emprestimo, data_prevista_devolucao, funcionario_id, obra_id, observacoes, funcionario:funcionarios(nome), obra:obras(titulo))')
+      .select('id, ferramenta_id, data_devolucao, ferramenta:ferramentas!inner(nome, estoque_id), emprestimo:ferramenta_emprestimos(*, funcionario:funcionarios(nome), obra:obras(titulo))')
       .eq('ferramenta.estoque_id', estoqueId)
       .order('created_at', { ascending: false })
     if (error) {
@@ -57,10 +60,18 @@ export default function ModalEmprestimos({ estoqueId, onClose, onChanged }: { es
           observacoes: emp.observacoes,
           funcionario: emp.funcionario,
           obra: emp.obra,
+          contrato_manutencao_id: emp.contrato_manutencao_id ?? null,
           itens: [],
         })
       }
       map.get(emp.id)!.itens.push({ id: it.id, ferramenta_id: it.ferramenta_id, data_devolucao: it.data_devolucao, ferramenta: it.ferramenta })
+    }
+    // Nome dos contratos de manutenção (coluna existe só depois da migração 2026_12_08)
+    const idsManut = Array.from(new Set(Array.from(map.values()).map(e => e.contrato_manutencao_id).filter(Boolean))) as string[]
+    if (idsManut.length > 0) {
+      const { data: ms } = await supabase.from('contratos_manutencao').select('id, numero_contrato, ativo, empresa:empresas(razao_social, apelido)').in('id', idsManut)
+      const nomes = new Map(((ms ?? []) as unknown as ManutencaoOpcao[]).map(m => [m.id, nomeManutencao(m)]))
+      for (const e of Array.from(map.values())) if (e.contrato_manutencao_id) e.manutencao_nome = nomes.get(e.contrato_manutencao_id) ?? 'Manutenção'
     }
     setEmprestimos(Array.from(map.values()).sort((a, b) => b.data_emprestimo.localeCompare(a.data_emprestimo)))
     setLoading(false)
@@ -149,6 +160,7 @@ export default function ModalEmprestimos({ estoqueId, onClose, onChanged }: { es
                           {fmtData(emp.data_emprestimo)}
                           {emp.data_prevista_devolucao && ` · devolução prevista ${fmtData(emp.data_prevista_devolucao)}`}
                           {emp.obra?.titulo && ` · ${emp.obra.titulo}`}
+                          {emp.manutencao_nome && ` · Manutenção: ${emp.manutencao_nome}`}
                         </p>
                         {emp.observacoes && <p className="text-xs text-[#94A3B8] mt-0.5">{emp.observacoes}</p>}
                       </div>

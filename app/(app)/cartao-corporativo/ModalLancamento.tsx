@@ -6,7 +6,8 @@ import { createClient } from '@/lib/supabase/client'
 import { mensagemErro } from '@/lib/erros'
 import { formatarCompetencia, formatarData, hojeLocal } from '@/lib/datas'
 import { parseNumeroBR } from '@/lib/numero'
-import { MOTIVOS_DISPENSA, SELECT_LANCAMENTO, diasSemAno, type Comprovante, type Lancamento } from '@/lib/cartao'
+import { MOTIVOS_DISPENSA, SELECT_LANCAMENTO, colunasClassificacao, diasSemAno, type Classificacao, type Comprovante, type Lancamento } from '@/lib/cartao'
+import type { ManutencaoOpcao } from '@/lib/manutencaoOpcoes'
 import { formatarMoeda } from '@/lib/numero'
 import { prepararImagem } from '@/lib/utils/imagem'
 import {
@@ -16,10 +17,11 @@ import {
 
 // Cria ou edita um gasto do cartão, com os comprovantes. Arquivos novos e
 // removidos só valem ao salvar.
-export default function ModalLancamento({ lancamento, competencia, obras, categorias, bloqueado, onClose, onSaved }: {
+export default function ModalLancamento({ lancamento, competencia, obras, manutencoes, categorias, bloqueado, onClose, onSaved }: {
   lancamento: Lancamento | null
   competencia: string
   obras: ObraOpcao[]
+  manutencoes: ManutencaoOpcao[]
   categorias: CategoriaOpcao[]
   bloqueado: boolean
   onClose: () => void
@@ -32,9 +34,10 @@ export default function ModalLancamento({ lancamento, competencia, obras, catego
   const [valor, setValor] = useState(l ? String(l.valor).replace('.', ',') : '')
   const [parcela, setParcela] = useState(l?.parcela ?? '')
   const [descricao, setDescricao] = useState(l?.descricao ?? '')
-  const [destino, setDestino] = useState<Lancamento['destino']>(l?.destino ?? null)
-  const [obraId, setObraId] = useState(l?.obra_id ?? null)
-  const [categoriaId, setCategoriaId] = useState(l?.categoria_id ?? null)
+  const [classif, setClassif] = useState<Classificacao>({
+    destino: l?.destino ?? null, obra_id: l?.obra_id ?? null, categoria_id: l?.categoria_id ?? null,
+    contrato_manutencao_id: l?.contrato_manutencao_id ?? null,
+  })
   const [dispensa, setDispensa] = useState(l?.dispensa_comprovante ?? '')
   const [semComprovante, setSemComprovante] = useState(Boolean(l?.dispensa_comprovante))
   const [observacao, setObservacao] = useState(l?.observacao ?? '')
@@ -72,7 +75,7 @@ export default function ModalLancamento({ lancamento, competencia, obras, catego
     try {
       await juntarComFatura({
         id: l.id, descricao: descricao.trim() || null, observacao: observacao.trim() || null, comprovantes: existentes,
-        destino, obra_id: destino === 'obra' ? obraId : null, categoria_id: destino === 'empresa' ? categoriaId : null,
+        ...classif,
       }, f)
     } catch (err) {
       setJuntando(false)
@@ -122,9 +125,7 @@ export default function ModalLancamento({ lancamento, competencia, obras, catego
       valor: valorNum,
       parcela: parcela.trim() || null,
       descricao: descricao.trim() || null,
-      destino,
-      obra_id: destino === 'obra' ? obraId : null,
-      categoria_id: destino === 'empresa' ? categoriaId : null,
+      ...colunasClassificacao(classif, Boolean(l?.contrato_manutencao_id)),
       dispensa_comprovante: semComprovante && totalArquivos === 0 ? dispensa.trim() : null,
       observacao: observacao.trim() || null,
     }
@@ -268,8 +269,8 @@ export default function ModalLancamento({ lancamento, competencia, obras, catego
 
           <div>
             <label className="block text-xs font-medium text-[#374151] mb-1.5">Para onde vai o custo</label>
-            <CamposDestino destino={destino} obraId={obraId} categoriaId={categoriaId} obras={obras} categorias={categorias}
-              onChange={v => { if (bloqueado) return; setDestino(v.destino); setObraId(v.obra_id); setCategoriaId(v.categoria_id) }} />
+            <CamposDestino valor={classif} obras={obras} manutencoes={manutencoes} categorias={categorias}
+              onChange={v => { if (!bloqueado) setClassif(v) }} />
           </div>
 
           <div>
