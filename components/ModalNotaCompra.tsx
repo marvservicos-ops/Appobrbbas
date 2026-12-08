@@ -8,6 +8,7 @@ import { mensagemErro } from '@/lib/erros'
 import { hojeLocal, somarDias } from '@/lib/datas'
 import { formatarMoeda, parseNumeroBR } from '@/lib/numero'
 import { type Fornecedor, garantirFornecedor } from '@/lib/fornecedores'
+import { SELECT_MANUTENCAO_OPCAO, nomeManutencao, ordenarManutencoes, type ManutencaoOpcao } from '@/lib/manutencaoOpcoes'
 import { normalizarNumeroNf, STATUS_CONTA, type NotaLida, type StatusConta } from '@/lib/contasPagar'
 
 interface ParcelaForm {
@@ -38,7 +39,10 @@ export default function ModalNota({ notaId, fornecedores, onFornecedorCriado, on
   const [numeroNf, setNumeroNf] = useState('')
   const [dataEmissao, setDataEmissao] = useState('')
   const [dataEntrada, setDataEntrada] = useState(hojeLocal())
-  const [obraId, setObraId] = useState('')
+  const [manutencoes, setManutencoes] = useState<ManutencaoOpcao[]>([])
+  // Centro de custo: 'o:<id>' (obra), 'm:<id>' (contrato de manutenção) ou ''
+  const [centro, setCentro] = useState('')
+  const [tinhaManutencao, setTinhaManutencao] = useState(false)
   const [valorTotal, setValorTotal] = useState('')
   const [observacao, setObservacao] = useState('')
   const [parcelas, setParcelas] = useState<ParcelaForm[]>([{ vencimento: '', valor: '', status: 'pendente' }])
@@ -57,6 +61,8 @@ export default function ModalNota({ notaId, fornecedores, onFornecedorCriado, on
   useEffect(() => {
     const sb = createClient()
     sb.from('obras').select('id, titulo').order('titulo').then(({ data }) => setObras(data ?? []))
+    sb.from('contratos_manutencao').select(SELECT_MANUTENCAO_OPCAO)
+      .then(({ data }) => setManutencoes(ordenarManutencoes((data ?? []) as unknown as ManutencaoOpcao[])))
     if (!notaId) return
     Promise.all([
       sb.from('notas_compra').select('*').eq('id', notaId).single(),
@@ -67,7 +73,8 @@ export default function ModalNota({ notaId, fornecedores, onFornecedorCriado, on
       setNumeroNf(nota.numero_nf ?? '')
       setDataEmissao(nota.data_emissao ?? '')
       setDataEntrada(nota.data_entrada)
-      setObraId(nota.obra_id ?? '')
+      setCentro(nota.obra_id ? `o:${nota.obra_id}` : nota.contrato_manutencao_id ? `m:${nota.contrato_manutencao_id}` : '')
+      setTinhaManutencao(Boolean(nota.contrato_manutencao_id))
       setValorTotal(valorCampo(Number(nota.valor_total)))
       setObservacao(nota.observacao ?? '')
       setParcelas((contas ?? []).map(c => ({ id: c.id, vencimento: c.data_vencimento, valor: valorCampo(Number(c.valor)), status: c.status })))
@@ -176,7 +183,9 @@ export default function ModalNota({ notaId, fornecedores, onFornecedorCriado, on
       numero_nf: numeroNf.trim() || null,
       data_emissao: dataEmissao || null,
       data_entrada: dataEntrada || hojeLocal(),
-      obra_id: obraId || null,
+      obra_id: centro.startsWith('o:') ? centro.slice(2) : null,
+      // Só grava a coluna quando usada (ou para limpar): banco sem a migração 2026_12_08 não a tem
+      ...(centro.startsWith('m:') || tinhaManutencao ? { contrato_manutencao_id: centro.startsWith('m:') ? centro.slice(2) : null } : {}),
       valor_total: totalNum,
       observacao: observacao.trim() || null,
     }
@@ -267,10 +276,17 @@ export default function ModalNota({ notaId, fornecedores, onFornecedorCriado, on
                 <input className="field" inputMode="decimal" value={valorTotal} onChange={e => mudarTotal(e.target.value)} placeholder="0,00" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#374151] mb-1.5">Obra (centro de custo)</label>
-                <select className="field" value={obraId} onChange={e => setObraId(e.target.value)}>
-                  <option value="">— Sem obra —</option>
-                  {obras.map(o => <option key={o.id} value={o.id}>{o.titulo}</option>)}
+                <label className="block text-xs font-medium text-[#374151] mb-1.5">Obra ou manutenção (centro de custo)</label>
+                <select className="field" value={centro} onChange={e => setCentro(e.target.value)}>
+                  <option value="">— Sem obra ou manutenção —</option>
+                  <optgroup label="Obras">
+                    {obras.map(o => <option key={o.id} value={`o:${o.id}`}>{o.titulo}</option>)}
+                  </optgroup>
+                  {manutencoes.length > 0 && (
+                    <optgroup label="Manutenções">
+                      {manutencoes.map(m => <option key={m.id} value={`m:${m.id}`}>{nomeManutencao(m)}{m.ativo ? '' : ' (encerrado)'}</option>)}
+                    </optgroup>
+                  )}
                 </select>
               </div>
             </div>

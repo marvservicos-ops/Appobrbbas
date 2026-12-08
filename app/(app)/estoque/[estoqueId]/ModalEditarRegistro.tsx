@@ -7,7 +7,11 @@ import { Estoque, EstoqueProduto, EstoqueRegistro } from '@/lib/types'
 import { ajustarSaldo, controlaSaldo } from '@/lib/estoque/saldo'
 import { arred, numeroOuPadrao } from '@/lib/numero'
 import { mensagemErro } from '@/lib/erros'
-import { acharCustoVinculado, geraCustoAdministrativo } from './registroVinculos'
+import { acharCustoVinculado, geraCustoAdministrativo, reporEstoqueManutencao } from './registroVinculos'
+import { SELECT_MANUTENCAO_OPCAO, nomeManutencao, ordenarManutencoes, type ManutencaoOpcao } from '@/lib/manutencaoOpcoes'
+
+type Destino = 'obra' | 'manutencao' | 'uso_interno'
+const ROTULO_DESTINO: Record<Destino, string> = { obra: 'Obra', manutencao: 'Manutenção', uso_interno: 'Uso Interno' }
 
 // Corrige um registro já lançado (obra/destino, quantidade, data, responsável, observação).
 // Mudou a quantidade → o saldo do produto é ajustado pela diferença, e os lançamentos
@@ -19,9 +23,14 @@ export default function ModalEditarRegistro({ registro, estoque, produtos, onClo
   const ehSaida = registro.tipo === 'saida'
   const produto = produtos.find(p => p.id === registro.produto_id)
   const semControleSaida = ehSaida && !!produto && !controlaSaldo(produto)
-  // Limpeza/Copa: "uso interno" gera custo administrativo, então o tipo de destino não muda aqui
+  // Limpeza/Copa: "uso interno" gera custo administrativo, então ali só troca entre obra e manutenção.
+  // Manutenção repõe o estoque do contrato, que precisa do produto do catálogo.
   const geraCusto = estoque.icone === 'sparkles' || estoque.nome === 'Copa/Escritório'
-  const podeTrocarTipoDestino = ehSaida && !geraCusto && (registro.destino_tipo === 'obra' || registro.destino_tipo === 'uso_interno')
+  const destinoAtual = registro.destino_tipo
+  const opcoesDestino: Destino[] = !ehSaida || !destinoAtual || destinoAtual === 'funcionario' ? []
+    : (geraCusto ? (destinoAtual === 'uso_interno' ? [] : ['obra', 'manutencao'] as Destino[]) : ['obra', 'manutencao', 'uso_interno'] as Destino[])
+      .filter(d => d !== 'manutencao' || !!registro.produto_id)
+  const podeTrocarTipoDestino = opcoesDestino.length > 1
   const mostraObra = registro.destino_tipo === 'obra' || (!registro.destino_tipo && !!registro.obra_id)
 
   const [data, setData] = useState(registro.data)
@@ -30,6 +39,8 @@ export default function ModalEditarRegistro({ registro, estoque, produtos, onClo
   const [observacoes, setObservacoes] = useState(registro.observacoes ?? '')
   const [destinoTipo, setDestinoTipo] = useState(registro.destino_tipo ?? null)
   const [obraId, setObraId] = useState(registro.obra_id ?? '')
+  const [manutencaoId, setManutencaoId] = useState(registro.manutencao_id ?? '')
+  const [manutencoes, setManutencoes] = useState<ManutencaoOpcao[]>([])
   const [funcionarioId, setFuncionarioId] = useState(registro.funcionario_id ?? '')
   const [obras, setObras] = useState<{ id: string; titulo: string }[]>([])
   const [funcionarios, setFuncionarios] = useState<{ id: string; nome: string }[]>([])
@@ -42,6 +53,11 @@ export default function ModalEditarRegistro({ registro, estoque, produtos, onClo
     if (mostraObra || podeTrocarTipoDestino) {
       // Todas as obras (não só as em andamento): o registro pode ser de uma obra já concluída
       supabase.from('obras').select('id, titulo').order('titulo').then(({ data }) => setObras(data ?? []))
+    }
+    if (podeTrocarTipoDestino) {
+      // Contratos ativos; mantém o atual mesmo se encerrado
+      supabase.from('contratos_manutencao').select(SELECT_MANUTENCAO_OPCAO).then(({ data }) => setManutencoes(ordenarManutencoes(
+        ((data ?? []) as unknown as ManutencaoOpcao[]).filter(m => m.ativo || m.id === registro.manutencao_id))))
     }
     if (registro.funcionario_id) {
       supabase.from('funcionarios').select('id, nome').order('nome').then(({ data }) => setFuncionarios(data ?? []))
@@ -68,6 +84,10 @@ export default function ModalEditarRegistro({ registro, estoque, produtos, onClo
     }
     const destinoFinal = podeTrocarTipoDestino ? destinoTipo : registro.destino_tipo
     if (destinoFinal === 'obra' && (mostraObra || podeTrocarTipoDestino) && !obraId) { setError('Selecione a obra.'); return }
+    if (destinoFinal === 'manutencao' && podeTrocarTipoDestino && !manutencaoId) { setError('Selecione o contrato de manutenção.'); return }
+    const manutFinal = podeTrocarTipoDestino ? (destinoTipo === 'manutencao' ? manutencaoId : null) : registro.manutencao_id ?? null
+    // Mudou o contrato de destino (ou deixou/passou a ser manutenção): o estoque local muda de contrato
+    const trocouManutencao = ehSaida && (registro.manutencao_id ?? null) !== manutFinal
 
     setSaving(true); setError('')
     const supabase = createClient()
@@ -83,6 +103,7 @@ export default function ModalEditarRegistro({ registro, estoque, produtos, onClo
     if (podeTrocarTipoDestino) {
       payload.destino_tipo = destinoTipo
       payload.obra_id = destinoTipo === 'obra' ? obraId || null : null
+      payload.manutencao_id = destinoTipo === 'manutencao' ? manutencaoId || null : null
     } else if (mostraObra) {
       payload.obra_id = obraId || null
     }
@@ -97,8 +118,29 @@ export default function ModalEditarRegistro({ registro, estoque, produtos, onClo
       if (errSaldo) avisos.push(`saldo do produto (${mensagemErro(errSaldo)})`)
     }
 
+    // Trocou o contrato: tira a entrada do contrato antigo e lança no novo
+    if (trocouManutencao) {
+      const { data: mRegs, error: errM } = await supabase.from('manutencao_estoque_registros')
+        .select('id, contrato_id, produto_id, quantidade').eq('origem_estoque_registro_id', registro.id)
+      if (errM) avisos.push(`estoque da manutenção (${mensagemErro(errM)})`)
+      for (const m of mRegs ?? []) {
+        const { data: mp } = await supabase.from('manutencao_estoque_produtos')
+          .select('id').eq('contrato_id', m.contrato_id).eq('produto_id', m.produto_id).maybeSingle()
+        const errAj = mp ? (await ajustarSaldo(supabase, mp.id, -Number(m.quantidade), { tabela: 'manutencao_estoque_produtos' })).error : null
+        if (errAj) { avisos.push(`saldo no contrato de manutenção anterior (${mensagemErro(errAj)})`); continue }
+        const { error: errDel } = await supabase.from('manutencao_estoque_registros').delete().eq('id', m.id)
+        if (errDel) avisos.push(`estoque do contrato anterior (${mensagemErro(errDel)})`)
+      }
+      if (manutFinal && registro.produto_id) {
+        const errRep = await reporEstoqueManutencao(supabase, {
+          contratoId: manutFinal, produtoId: registro.produto_id, qtd: qtdNova, responsavel: responsavel.trim(), data, registroId: registro.id,
+        })
+        if (errRep) avisos.push(`estoque do contrato de manutenção (${mensagemErro(errRep)})`)
+      }
+    }
+
     // Entrada no estoque do contrato de manutenção gerada por esta saída
-    if (ehSaida && registro.destino_tipo === 'manutencao' && (diff !== 0 || data !== registro.data)) {
+    if (!trocouManutencao && ehSaida && registro.destino_tipo === 'manutencao' && (diff !== 0 || data !== registro.data)) {
       const { data: mRegs, error: errM } = await supabase.from('manutencao_estoque_registros')
         .select('id, contrato_id, produto_id').eq('origem_estoque_registro_id', registro.id)
       if (errM) avisos.push(`estoque da manutenção (${mensagemErro(errM)})`)
@@ -165,11 +207,11 @@ export default function ModalEditarRegistro({ registro, estoque, produtos, onClo
           {podeTrocarTipoDestino && (
             <div>
               <label className="block text-sm font-medium text-[#374151] mb-1.5">Destino</label>
-              <div className="grid grid-cols-2 gap-2">
-                {(['obra', 'uso_interno'] as const).map(d => (
+              <div className={`grid gap-2 ${opcoesDestino.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                {opcoesDestino.map(d => (
                   <button key={d} type="button" onClick={() => setDestinoTipo(d)}
                     className={`py-2 rounded-lg text-xs font-medium border-2 transition-all ${destinoTipo === d ? 'border-[#4F7CFF] bg-[#EEF2FF] text-[#4F7CFF]' : 'border-[#E2E8F0] text-[#64748B]'}`}>
-                    {d === 'obra' ? 'Obra' : 'Uso Interno'}
+                    {ROTULO_DESTINO[d]}
                   </button>
                 ))}
               </div>
@@ -184,9 +226,22 @@ export default function ModalEditarRegistro({ registro, estoque, produtos, onClo
               </select>
             </div>
           )}
-          {ehSaida && registro.destino_tipo === 'manutencao' && (
+          {podeTrocarTipoDestino && destinoTipo === 'manutencao' && (
+            <div>
+              <label className="block text-sm font-medium text-[#374151] mb-1.5">Contrato de manutenção *</label>
+              <select className="field" value={manutencaoId} onChange={e => setManutencaoId(e.target.value)}>
+                <option value="">{manutencoes.length === 0 ? 'Carregando…' : 'Selecione o contrato de manutenção...'}</option>
+                {manutencoes.map(m => <option key={m.id} value={m.id}>{nomeManutencao(m)}</option>)}
+              </select>
+            </div>
+          )}
+          {ehSaida && (registro.destino_tipo === 'manutencao' || (podeTrocarTipoDestino && destinoTipo === 'manutencao')) && (
             <p className="text-xs text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2 rounded-lg">
-              Destino Manutenção: para trocar o contrato, exclua este registro e lance de novo. A quantidade e a data acompanham no estoque do contrato.
+              {registro.destino_tipo === 'manutencao' && (destinoTipo !== 'manutencao' || manutencaoId !== (registro.manutencao_id ?? ''))
+                ? 'A quantidade sai do estoque do contrato anterior' + (destinoTipo === 'manutencao' ? ' e entra no estoque do novo contrato.' : '.')
+                : registro.destino_tipo === 'manutencao'
+                  ? 'A quantidade e a data acompanham no estoque do contrato.'
+                  : 'A quantidade entra no estoque do contrato escolhido.'}
             </p>
           )}
           {registro.funcionario_id && (

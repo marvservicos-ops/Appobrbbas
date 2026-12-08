@@ -1,7 +1,7 @@
 -- ============================================================
 -- Ligar a contratos de manutenção o que antes só ia para obra:
--- gastos do cartão corporativo, liberações de acesso e empréstimos
--- de ferramentas. (Saídas de estoque e despesas já tinham.)
+-- gastos do cartão corporativo, liberações de acesso, empréstimos
+-- de ferramentas e notas de compra. (Saídas de estoque e despesas já tinham.)
 -- ============================================================
 
 -- Cartão corporativo: novo destino 'manutencao'
@@ -23,4 +23,8 @@ create index if not exists liberacoes_manutencao_idx
 
 -- Empréstimo de ferramentas: pode ir para um contrato de manutenção
 alter table public.ferramenta_emprestimos
+  add column if not exists contrato_manutencao_id uuid references public.contratos_manutencao(id) on delete set null;
+
+-- Nota de compra: centro de custo pode ser um contrato de manutenção
+alter table public.notas_compra
   add column if not exists contrato_manutencao_id uuid references public.contratos_manutencao(id) on delete set null;
