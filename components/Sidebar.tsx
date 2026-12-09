@@ -2,11 +2,11 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Wrench, Settings, Package, Menu, X, ShieldCheck, DollarSign, LayoutDashboard, Thermometer, Leaf, CalendarDays, HardHat, Building2, Receipt, ShieldPlus, Ellipsis, Truck, CalendarCheck, FileSignature, CreditCard, KeyRound } from 'lucide-react'
+import { Wrench, Settings, Package, Menu, X, ShieldCheck, DollarSign, LayoutDashboard, Thermometer, Leaf, CalendarDays, HardHat, Building2, Receipt, ShieldPlus, Ellipsis, Truck, CalendarCheck, FileSignature, CreditCard, KeyRound, ReceiptText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAccess } from '@/lib/useAccess'
 
-type NavItem = { href: string; label: string; icon: any; adminOnly?: boolean; permissao?: string }
+type NavItem = { href: string; label: string; icon: any; adminOnly?: boolean; permissao?: string; soNaoAdmin?: boolean }
 
 // Menu agrupado pelo uso do dia a dia. Notas fica só no botão flutuante e
 // Perfil no menu do avatar (Topbar).
@@ -44,6 +44,8 @@ const secoesBase: { titulo: string; itens: NavItem[] }[] = [
       { href: '/financeiro', label: 'Financeiro', icon: DollarSign, adminOnly: true },
       { href: '/contas-pagar', label: 'Contas a pagar', icon: CalendarCheck, permissao: 'contas_pagar' },
       { href: '/administrativo', label: 'Custos da empresa', icon: Receipt, adminOnly: true },
+      // O admin lança direto em Custos da empresa
+      { href: '/lancar-custos', label: 'Lançar gastos', icon: ReceiptText, permissao: 'lancar_custos', soNaoAdmin: true },
       { href: '/cartao-corporativo', label: 'Cartão corporativo', icon: CreditCard, adminOnly: true },
     ],
   },
@@ -65,7 +67,7 @@ export default function Sidebar() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const { isAdmin, can } = useAccess()
   const secoes = secoesBase
-    .map(s => ({ ...s, itens: s.itens.filter(i => (!i.adminOnly || isAdmin) && (!i.permissao || can(i.permissao))) }))
+    .map(s => ({ ...s, itens: s.itens.filter(i => (!i.adminOnly || isAdmin) && (!i.soNaoAdmin || !isAdmin) && (!i.permissao || can(i.permissao))) }))
     .filter(s => s.itens.length > 0)
   const accountItems = isAdmin
     ? [{ href: '/admin', label: 'Admin', icon: ShieldCheck }, ...contaItens]

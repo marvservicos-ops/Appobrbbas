@@ -10,6 +10,7 @@ import { mensagemErro } from '@/lib/erros'
 import { hojeLocal } from '@/lib/datas'
 import { parseNumeroBR } from '@/lib/numero'
 import { semTabelaCartao } from '@/lib/cartao'
+import { BUCKET_CUSTOS_ADM, abrirComprovanteCusto } from '@/lib/custosAdministrativos'
 import {
   Plus, X, Loader2, Pencil, Trash2, RefreshCw, Settings,
   Zap, Droplets, Building2, Monitor, FileText, ShieldCheck, MoreHorizontal,
@@ -17,6 +18,7 @@ import {
   Lock, Globe, Mail, Truck, CreditCard, BarChart2, Home, Flame,
   Wind, Thermometer, Camera, Shield, BookOpen, Clipboard, Archive,
   HardDrive, Database, Cloud, Layout, Star, Tag, Hash, DollarSign,
+  CheckCircle2, Eye,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -55,7 +57,14 @@ interface Custo {
   recorrencia: 'mensal' | 'anual' | 'unico'
   ativo: boolean
   observacao: string | null
+  // Lançamentos de quem tem 'lancar_custos' (migração 2026_12_09).
+  // conferido_em === null = aguardando conferência; undefined = coluna ainda não existe.
+  criado_por_nome?: string | null
+  conferido_em?: string | null
+  comprovante_path?: string | null
 }
+
+const aConferir = (c: Custo) => c.conferido_em === null
 
 // Gasto do cartão corporativo classificado para a empresa
 interface GastoCartao {
@@ -88,7 +97,7 @@ const mesAtual = () => {
 
 export default function AdministrativoPage() {
   const router = useRouter()
-  const { isAdmin, loading: accessLoading } = useAccess()
+  const { isAdmin, profile, loading: accessLoading } = useAccess()
   const [erro, setErro] = useState<string | null>(null)
   const [custos, setCustos] = useState<Custo[]>([])
   const [categorias, setCategorias] = useState<Categoria[]>([])
@@ -167,10 +176,25 @@ export default function AdministrativoPage() {
       + cartaoMes.filter(g => g.categoria_id === cat.id).reduce((s, g) => s + Number(g.valor), 0),
   })).filter(cat => cat.mensal > 0 || cat.unicos > 0)
 
+  // Lançados por colaboradores e ainda não conferidos (de qualquer mês)
+  const pendentes = custos.filter(aConferir)
+
+  async function conferir(ids: string[]) {
+    if (ids.length === 0) return
+    const { error } = await createClient().from('custos_administrativos')
+      .update({ conferido_em: new Date().toISOString(), conferido_por: profile?.id ?? null })
+      .in('id', ids)
+    if (error) { alert(mensagemErro(error, 'Erro ao conferir')); return }
+    load()
+  }
+
   async function deletarCusto(id: string) {
     if (!confirm('Remover este custo?')) return
-    const { error } = await createClient().from('custos_administrativos').delete().eq('id', id)
+    const sb = createClient()
+    const { error } = await sb.from('custos_administrativos').delete().eq('id', id)
     if (error) { alert(mensagemErro(error, 'Erro ao remover o custo')); return }
+    const comprovante = custos.find(c => c.id === id)?.comprovante_path
+    if (comprovante) await sb.storage.from(BUCKET_CUSTOS_ADM).remove([comprovante])
     load()
   }
 
@@ -262,6 +286,29 @@ export default function AdministrativoPage() {
             <p className="text-[11px] text-[#94A3B8] -mt-3 mb-6">
               Recorrentes contam a partir da data de referência. Como não há data de término, um recorrente desativado deixa de aparecer também nos meses passados.
             </p>
+
+            {pendentes.length > 0 && (
+              <div className="card p-0 overflow-hidden mb-6 border-amber-200">
+                <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-100 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-amber-800">{pendentes.length} gasto{pendentes.length !== 1 ? 's' : ''} lançado{pendentes.length !== 1 ? 's' : ''} pela equipe aguardando conferência</p>
+                    <p className="text-[11px] text-amber-700">Depois de conferido, quem lançou não consegue mais alterar. Você pode editar sempre.</p>
+                  </div>
+                  {pendentes.length > 1 && (
+                    <button onClick={() => { if (confirm(`Conferir os ${pendentes.length} lançamentos?`)) conferir(pendentes.map(c => c.id)) }}
+                      className="text-xs font-semibold text-amber-800 border border-amber-300 rounded-lg px-3 py-1.5 hover:bg-amber-100 shrink-0">
+                      Conferir todos
+                    </button>
+                  )}
+                </div>
+                {pendentes.map(c => (
+                  <CustoRow key={c.id} custo={c} cat={catInfo(c.categoria_id)}
+                    onEdit={() => { setEditando(c); setShowModal(true) }}
+                    onDelete={() => deletarCusto(c.id)}
+                    onConferir={() => conferir([c.id])} />
+                ))}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {/* Breakdown por categoria */}
@@ -409,7 +456,9 @@ export default function AdministrativoPage() {
 }
 
 /* ── Linha de custo ─────────────────────────────────── */
-function CustoRow({ custo, cat, onEdit, onDelete }: { custo: Custo; cat: Categoria; onEdit: () => void; onDelete: () => void }) {
+function CustoRow({ custo, cat, onEdit, onDelete, onConferir }: {
+  custo: Custo; cat: Categoria; onEdit: () => void; onDelete: () => void; onConferir?: () => void
+}) {
   return (
     <div className="flex items-center gap-3 px-4 py-3 border-b border-[#F8FAFC] last:border-0 hover:bg-[#FAFAFA] group transition-colors">
       <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: cat.cor + '20' }}>
@@ -425,15 +474,33 @@ function CustoRow({ custo, cat, onEdit, onDelete }: { custo: Custo; cat: Categor
             {RECORRENCIA_LABEL[custo.recorrencia]}
           </span>
           {!custo.ativo && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-400 shrink-0">Inativo</span>}
+          {aConferir(custo) && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-600 shrink-0">A conferir</span>}
         </div>
-        {custo.recorrencia === 'unico' && <p className="text-xs text-[#94A3B8] mt-0.5">{dataBR(custo.data)}</p>}
+        {(custo.recorrencia === 'unico' || custo.criado_por_nome) && (
+          <p className="text-xs text-[#94A3B8] mt-0.5">
+            {custo.recorrencia === 'unico' ? dataBR(custo.data) : ''}
+            {custo.recorrencia === 'unico' && custo.criado_por_nome ? ' · ' : ''}
+            {custo.criado_por_nome ? `lançado por ${custo.criado_por_nome}` : ''}
+          </p>
+        )}
         {custo.observacao && <p className="text-xs text-[#94A3B8] truncate">{custo.observacao}</p>}
       </div>
       <div className="text-right shrink-0">
         <p className="text-sm font-semibold text-[#0F172A]">{moeda(custo.valor)}</p>
         {custo.recorrencia === 'anual' && <p className="text-[10px] text-[#94A3B8]">{moeda(custo.valor / 12)}/mês</p>}
       </div>
+      {onConferir && (
+        <button onClick={onConferir} aria-label="Conferir" title="Marcar como conferido"
+          className="flex items-center gap-1 text-xs font-semibold text-emerald-700 border border-emerald-200 rounded-lg px-2.5 h-9 hover:bg-emerald-50 shrink-0">
+          <CheckCircle2 size={13} /> Conferir
+        </button>
+      )}
       <div className="flex gap-1 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity ml-1">
+        {custo.comprovante_path && (
+          <button onClick={() => abrirComprovanteCusto(custo.comprovante_path!)} aria-label="Ver comprovante" title="Ver comprovante" className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-[#F1F5F9]">
+            <Eye size={14} className="text-[#64748B]" />
+          </button>
+        )}
         <button onClick={onEdit} aria-label="Editar custo" title="Editar custo" className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-[#EEF2FF]">
           <Pencil size={14} className="text-[#4F7CFF]" />
         </button>

@@ -3,6 +3,8 @@
 // Financeiro e medições (receita) não aparece aqui: é exclusivo do administrador.
 export const PERMISSOES = [
   { id: 'contas_pagar', label: 'Contas a pagar' },
+  // Lança custos da empresa e vê só os próprios lançamentos (sem totais)
+  { id: 'lancar_custos', label: 'Lançar gastos da empresa' },
 ] as const
 
 export const PERMISSOES_IDS: string[] = PERMISSOES.map(p => p.id)
