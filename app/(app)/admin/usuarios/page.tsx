@@ -149,7 +149,7 @@ export default function AdminUsuariosPage() {
           </div>
           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2">
             {PERMISSOES.map(p => (
-              <label key={p.id} className="flex items-center gap-2 text-sm text-[#374151]"><input type="checkbox" disabled={newUser.role === 'admin'} checked={newUser.role === 'admin' || newUser.permissions.includes(p.id)} onChange={e => setNewUser(x => ({ ...x, permissions: e.target.checked ? [...x.permissions, p.id] : x.permissions.filter(id => id !== p.id) }))} className="w-4 h-4 accent-[#4F7CFF]" />Permitir acesso a {p.label.toLowerCase()}</label>
+              <label key={p.id} className="flex items-center gap-2 text-sm text-[#374151]"><input type="checkbox" disabled={newUser.role === 'admin'} checked={newUser.role === 'admin' || newUser.permissions.includes(p.id)} onChange={e => setNewUser(x => ({ ...x, permissions: e.target.checked ? [...x.permissions, p.id] : x.permissions.filter(id => id !== p.id) }))} className="w-4 h-4 accent-[#4F7CFF]" />{p.label}</label>
             ))}
           </div>
           {createError && <p className="mt-4 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg p-3">{createError}</p>}
