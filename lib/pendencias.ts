@@ -77,6 +77,8 @@ export async function calcularPendencias(sb: SupabaseClient, agora: Date): Promi
     { data: etapas },
     { data: nfsManut },
     { data: tiposRel },
+    { data: medObras },
+    { data: prevMatObras },
   ] = await Promise.all([
     obraIds.length ? sb.from('diario_obra_relatorios').select('*').in('obra_id', obraIds) : vazio,
     sb.from('obra_medicoes').select('id, obra_id, nome, data_prevista, obras:obra_id(titulo)').eq('status', 'planejada').lt('data_prevista', hoje),
@@ -86,6 +88,8 @@ export async function calcularPendencias(sb: SupabaseClient, agora: Date): Promi
     contratoIds.length ? sb.from('manutencao_nfs').select('contrato_id, status').eq('competencia', competenciaAnterior).in('contrato_id', contratoIds) : vazio,
     // Sem a migração manutencao_relatorios.sql a tabela não existe: o erro é ignorado e não há pendência de relatório
     contratoIds.length ? sb.from('contrato_relatorio_tipos').select('id, contrato_id, nome, diario_obra_id, periodicidade, mes_inicio').eq('ativo', true).in('contrato_id', contratoIds) : vazio,
+    obraIds.length ? sb.from('obra_medicoes').select('obra_id').in('obra_id', obraIds) : vazio,
+    obraIds.length ? sb.from('obra_previsao_materiais').select('obra_id').in('obra_id', obraIds) : vazio,
   ])
 
   // Relatórios de manutenção importados do Diário de Obra (a partir do mês anterior)
@@ -284,6 +288,26 @@ export async function calcularPendencias(sb: SupabaseClient, agora: Date): Promi
       titulo: `Cronograma desatualizado — ${tituloObra.get(obraId)}`,
       detalhe: `${plural(n, 'etapa passou', 'etapas passaram')} da data de fim sem estar concluída`,
       href: `/obras/${obraId}?aba=cronograma`,
+    })
+  }
+
+  // Obra em andamento sem o cadastro mínimo (mesmo checklist de "Iniciar obra")
+  const comMedicao = new Set((medObras ?? []).map((m: { obra_id: string }) => m.obra_id))
+  const comPrevisaoMat = new Set((prevMatObras ?? []).map((m: { obra_id: string }) => m.obra_id))
+  for (const o of obras ?? []) {
+    const faltando = [
+      !o.previsao_termino && 'previsão de término',
+      !comMedicao.has(o.id) && 'medições',
+      !comPrevisaoMat.has(o.id) && 'previsão de materiais',
+    ].filter(Boolean) as string[]
+    if (faltando.length === 0) continue
+    lista.push({
+      id: `cadastro-${o.id}`, chave: faltando.join(','), grupo: 'lancar', gravidade: 'media', icone: 'financeiro',
+      titulo: `Cadastro incompleto — ${o.titulo}`,
+      detalhe: `Falta ${faltando.join(', ')}. Sem isso não dá para acompanhar prazo e margem da obra.`,
+      href: !comMedicao.has(o.id) ? `/obras/${o.id}/financeiro?aba=medicoes`
+        : !comPrevisaoMat.has(o.id) ? `/obras/${o.id}/financeiro?aba=centro-custos`
+        : `/obras/${o.id}`,
     })
   }
 

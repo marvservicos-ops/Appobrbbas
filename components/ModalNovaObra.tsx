@@ -214,6 +214,10 @@ export default function ModalNovaObra({ onClose, onCreated, obra }: Props) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (form.status === 'Em Andamento' && !form.previsao_termino) {
+      setError('Informe a previsão de término para a obra ficar em andamento.')
+      return
+    }
     setLoading(true)
     setError('')
     const supabase = createClient()

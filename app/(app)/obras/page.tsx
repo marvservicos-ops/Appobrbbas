@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Obra, Cliente, StatusObra } from '@/lib/types'
 import Topbar from '@/components/Topbar'
 import ModalNovaObra from '@/components/ModalNovaObra'
+import ModalInicioObra from '@/components/ModalInicioObra'
 import Link from 'next/link'
 import { parseData, formatarData, hojeLocal } from '@/lib/datas'
 import { mensagemErro } from '@/lib/erros'
@@ -58,6 +59,7 @@ export default function ObrasPage() {
   const [search, setSearch] = useState('')
   const [showModal, setShowModal] = useState(false)
   const [editObra, setEditObra] = useState<Obra | null>(null)
+  const [iniciarObra, setIniciarObra] = useState<Obra | null>(null)
   const [menuObraId, setMenuObraId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [erroCarregar, setErroCarregar] = useState<string | null>(null)
@@ -99,6 +101,8 @@ export default function ObrasPage() {
 
   async function mudarStatus(obra: Obra, status: StatusObra) {
     setMenuObraId(null)
+    // Iniciar a obra passa pelo checklist (término, medições, previsão de materiais)
+    if (status === 'Em Andamento') { setIniciarObra(obra); return }
     const anterior = obra.status
     setObras(prev => prev.map(o => (o.id === obra.id ? { ...o, status } : o)))
     const supabase = createClient()
@@ -331,6 +335,17 @@ export default function ObrasPage() {
           obra={editObra}
           onClose={() => setEditObra(null)}
           onCreated={() => { setEditObra(null); load() }}
+        />
+      )}
+      {iniciarObra && (
+        <ModalInicioObra
+          obra={iniciarObra}
+          onClose={() => setIniciarObra(null)}
+          onIniciada={previsao => {
+            const id = iniciarObra.id
+            setIniciarObra(null)
+            setObras(prev => prev.map(o => (o.id === id ? { ...o, status: 'Em Andamento', previsao_termino: previsao } : o)))
+          }}
         />
       )}
     </div>

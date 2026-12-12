@@ -12,6 +12,7 @@ import { useAccess } from '@/lib/useAccess'
 import { hojeLocal, diasEntre } from '@/lib/datas'
 import { mensagemErro } from '@/lib/erros'
 import ModalNovaObra from '@/components/ModalNovaObra'
+import ModalInicioObra from '@/components/ModalInicioObra'
 import ObraDespesas from '@/components/ObraDespesas'
 import { StatusMaterialPicker } from '@/components/StatusMaterial'
 import { DistribuicaoMaterialBadges, ModalMovimentarMaterial, MovimentoMaterial, distribuicaoMaterial, statusBaseMaterial, fmtQtd } from '@/components/MovimentosMaterial'
@@ -292,6 +293,7 @@ export default function ObraDetailPage() {
 
   // Modals
   const [showNovaEtapa, setShowNovaEtapa] = useState(false)
+  const [showInicioObra, setShowInicioObra] = useState(false)
   const [editandoEtapa, setEditandoEtapa] = useState<CronogramaEtapa | null>(null)
   const [showAddDoc, setShowAddDoc] = useState(false)
   const [showNovaPasta, setShowNovaPasta] = useState(false)
@@ -439,6 +441,8 @@ export default function ObraDetailPage() {
   }
 
   async function alterarStatusObra(novoStatus: string) {
+    // Iniciar a obra passa pelo checklist (término, medições, previsão de materiais)
+    if (novoStatus === 'Em Andamento') { setShowInicioObra(true); return }
     const supabase = createClient()
     // Só troca o chip depois que o banco confirmar
     const { error } = await supabase.from('obras').update({ status: novoStatus }).eq('id', id)
@@ -1752,6 +1756,18 @@ export default function ObraDetailPage() {
           obra={obra}
           onClose={() => setShowEditarObra(false)}
           onCreated={() => { setShowEditarObra(false); load() }}
+        />
+      )}
+
+      {/* Checklist ao iniciar a obra */}
+      {showInicioObra && (
+        <ModalInicioObra
+          obra={obra}
+          onClose={() => setShowInicioObra(false)}
+          onIniciada={previsao => {
+            setShowInicioObra(false)
+            setObra(prev => prev ? { ...prev, status: 'Em Andamento', previsao_termino: previsao } : prev)
+          }}
         />
       )}
 
@@ -3239,6 +3255,12 @@ function SeletorOC({ obraId, ocId, onChange }: {
 }
 
 // ── ModalMaterial ─────────────────────────────────────
+/** Material comprado que ainda não chegou precisa de previsão de chegada (para cobrar o fornecedor e avisar a obra). */
+function exigePrevisaoChegada(status: string, dataChegada: string) {
+  return ['comprado', 'em_transito'].includes(status) && !dataChegada
+}
+const MSG_PREVISAO_CHEGADA = 'Informe a previsão de chegada: material comprado ou em trânsito precisa de data prevista para ser acompanhado.'
+
 function ModalMaterial({ obraId, material, movimentos, onClose, onSaved }: {
   obraId: string; material: ObraMaterial | null; movimentos: MovimentoMaterial[]; onClose: () => void; onSaved: () => void
 }) {
@@ -3330,6 +3352,7 @@ function ModalMaterial({ obraId, material, movimentos, onClose, onSaved }: {
   async function salvar(e: React.FormEvent) {
     e.preventDefault()
     if (!descricao.trim()) return
+    if (exigePrevisaoChegada(status, dataChegada) && !dataPrevista) { alert(MSG_PREVISAO_CHEGADA); return }
     // Com movimentações, a quantidade não pode ficar menor que o que já foi movimentado
     if (movimentos.length > 0) {
       const { erro } = distribuicaoMaterial(quantidade ? parseFloat(quantidade) : 0, statusBaseMaterial(status, movimentos), movimentos)
@@ -3426,7 +3449,7 @@ function ModalMaterial({ obraId, material, movimentos, onClose, onSaved }: {
             <F label="Data da compra">
               <input type="date" className="field" value={dataCompra} onChange={e => setDataCompra(e.target.value)} />
             </F>
-            <F label="Prev. chegada">
+            <F label={exigePrevisaoChegada(status, dataChegada) ? 'Prev. chegada *' : 'Prev. chegada'}>
               <input type="date" className="field" value={dataPrevista} onChange={e => setDataPrevista(e.target.value)} />
             </F>
             <F label="Data chegada real">
@@ -4052,6 +4075,7 @@ function ModalNFManual({ obraId, onClose, onSaved }: {
   async function salvar() {
     const validos = itens.filter(it => it.descricao.trim())
     if (validos.length === 0) return
+    if (exigePrevisaoChegada(statusPadrao, dataChegada) && !dataPrevista) { alert(MSG_PREVISAO_CHEGADA); return }
     setSaving(true)
     const supabase = createClient()
     const obs = [nfNumero.trim() ? `NF: ${nfNumero.trim()}` : '', observacoes.trim()].filter(Boolean).join(' | ') || null
@@ -4143,7 +4167,7 @@ function ModalNFManual({ obraId, onClose, onSaved }: {
 
           {/* Logística */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <F label="Prev. chegada">
+            <F label={exigePrevisaoChegada(statusPadrao, dataChegada) ? 'Prev. chegada *' : 'Prev. chegada'}>
               <input type="date" className="field" value={dataPrevista} onChange={e => setDataPrevista(e.target.value)} />
             </F>
             <F label="Data chegada real">
