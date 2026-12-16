@@ -4,11 +4,14 @@ import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import Topbar from '@/components/Topbar'
-import { ArrowLeft, Pencil, Loader2, CheckCircle2, XCircle, DollarSign, Clock, Package, TrendingUp, Heart, Wrench, Printer } from 'lucide-react'
+import { ArrowLeft, Pencil, Loader2, CheckCircle2, XCircle, DollarSign, Clock, Package, TrendingUp, Heart, Wrench, Printer, FileCheck2 } from 'lucide-react'
 import { useAccess } from '@/lib/useAccess'
 import GestaoPJPanel from '@/components/GestaoPJPanel'
 import { formatarData } from '@/lib/datas'
 import ModalFuncionario, { ehPJ, type Funcionario, type RegraExtra } from '../ModalFuncionario'
+import DocumentosEmitidos from './DocumentosEmitidos'
+import { ModalDocumentosAssinados } from '@/components/DocumentoAssinado'
+import { idsComDocAssinado, type OrigemDocAssinado } from '@/lib/documentosAssinados'
 
 const moeda = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0)
 const fmt2 = (v: number) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v)
@@ -31,6 +34,7 @@ interface RegistroItem {
 
 interface FerramentaItem {
   id: string
+  emprestimo_id: string
   data_emprestimo: string
   data_devolucao: string | null
   ferramenta_nome: string
@@ -77,6 +81,9 @@ export default function CentralFuncionarioPage() {
   const [filtroEstoque, setFiltroEstoque] = useState('')
   const [showEdit, setShowEdit] = useState(false)
   const [abaAtiva, setAbaAtiva] = useState<'dados' | 'pj'>('dados')
+  // Termos/contratos que já têm via assinada (chave: origem:id)
+  const [assinados, setAssinados] = useState<Set<string>>(new Set())
+  const [viaAssinada, setViaAssinada] = useState<{ origem: OrigemDocAssinado; refId: string; titulo: string; subtitulo: string } | null>(null)
 
   useEffect(() => {
     if (!accessLoading && !isAdmin) router.replace('/obras')
@@ -96,7 +103,7 @@ export default function CentralFuncionarioPage() {
         .eq('tipo', 'saida')
         .order('data', { ascending: false }),
       supabase.from('ferramenta_emprestimos')
-        .select('data_emprestimo, itens:ferramenta_emprestimo_itens(id, data_devolucao, ferramenta:ferramentas(nome, codigo_interno))')
+        .select('id, data_emprestimo, itens:ferramenta_emprestimo_itens(id, data_devolucao, ferramenta:ferramentas(nome, codigo_interno))')
         .eq('funcionario_id', id)
         .order('data_emprestimo', { ascending: false }),
       supabase.from('configuracoes_empresa').select('chave, descricao, valor').like('chave', 'adicional_%'),
@@ -108,6 +115,7 @@ export default function CentralFuncionarioPage() {
     const ferrItems: FerramentaItem[] = (emprestimos ?? []).flatMap((emp: any) =>
       (emp.itens ?? []).map((it: any) => ({
         id: it.id,
+        emprestimo_id: emp.id,
         data_emprestimo: emp.data_emprestimo,
         data_devolucao: it.data_devolucao,
         ferramenta_nome: it.ferramenta?.nome ?? '—',
@@ -138,6 +146,36 @@ export default function CentralFuncionarioPage() {
     })
     setRegistros(items)
     setLoading(false)
+
+    const [comReg, comLote, comEmp] = await Promise.all([
+      idsComDocAssinado('estoque_registro', items.filter(r => !r.lote_id).map(r => r.id)),
+      idsComDocAssinado('estoque_lote', Array.from(new Set(items.map(r => r.lote_id).filter(Boolean))) as string[]),
+      idsComDocAssinado('emprestimo', Array.from(new Set(ferrItems.map(f => f.emprestimo_id)))),
+    ])
+    setAssinados(new Set([
+      ...Array.from(comReg).map(i => `estoque_registro:${i}`),
+      ...Array.from(comLote).map(i => `estoque_lote:${i}`),
+      ...Array.from(comEmp).map(i => `emprestimo:${i}`),
+    ]))
+  }
+
+  function marcarAssinado(origem: OrigemDocAssinado, refId: string, qtd: number) {
+    setAssinados(prev => {
+      const n = new Set(prev)
+      if (qtd > 0) n.add(`${origem}:${refId}`); else n.delete(`${origem}:${refId}`)
+      return n
+    })
+  }
+
+  function botaoVia(origem: OrigemDocAssinado, refId: string, titulo: string, subtitulo: string) {
+    const tem = assinados.has(`${origem}:${refId}`)
+    return (
+      <button onClick={() => setViaAssinada({ origem, refId, titulo, subtitulo })}
+        title={tem ? 'Via assinada anexada' : 'Anexar ou escanear via assinada'} aria-label={tem ? 'Via assinada anexada' : 'Anexar via assinada'}
+        className={`transition-colors ${tem ? 'text-emerald-600 hover:text-emerald-700' : 'text-[#CBD5E1] hover:text-[#4F7CFF]'}`}>
+        <FileCheck2 size={14} />
+      </button>
+    )
   }
 
   useEffect(() => { load() }, [id])
@@ -437,12 +475,17 @@ export default function CentralFuncionarioPage() {
                       {r.quantidade} {r.unidade}
                     </td>
                     <td className="px-4 py-3">
-                      {(r.estoque_icone === 'shield' || r.estoque_icone === 'shirt') && (
-                        <a href={r.lote_id ? `/print/epi-lote/${r.lote_id}` : `/print/epi/${r.id}`} target="_blank" rel="noopener noreferrer" title="Imprimir termo"
-                          className="text-[#94A3B8] hover:text-[#4F7CFF] transition-colors">
-                          <Printer size={14} />
-                        </a>
-                      )}
+                      <div className="flex items-center justify-end gap-3">
+                        {(r.estoque_icone === 'shield' || r.estoque_icone === 'shirt') && (
+                          <a href={r.lote_id ? `/print/epi-lote/${r.lote_id}` : `/print/epi/${r.id}`} target="_blank" rel="noopener noreferrer" title="Imprimir termo"
+                            className="text-[#94A3B8] hover:text-[#4F7CFF] transition-colors">
+                            <Printer size={14} />
+                          </a>
+                        )}
+                        {botaoVia(r.lote_id ? 'estoque_lote' : 'estoque_registro', r.lote_id ?? r.id,
+                          (r.estoque_icone === 'shield' || r.estoque_icone === 'shirt') ? 'Termo assinado' : 'Documento assinado',
+                          `${r.produto_nome} · ${fmtData(r.data)}${r.lote_id ? ' (vale para toda a entrega)' : ''}`)}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -471,6 +514,7 @@ export default function CentralFuncionarioPage() {
                   <th className="text-left text-xs font-semibold text-[#64748B] px-4 py-3">Retirada</th>
                   <th className="text-left text-xs font-semibold text-[#64748B] px-4 py-3">Devolução</th>
                   <th className="text-right text-xs font-semibold text-[#64748B] px-4 py-3">Status</th>
+                  <th className="px-4 py-3 w-10"></th>
                 </tr>
               </thead>
               <tbody>
@@ -489,6 +533,9 @@ export default function CentralFuncionarioPage() {
                         {f.data_devolucao ? 'Devolvida' : 'Em posse'}
                       </span>
                     </td>
+                    <td className="px-4 py-3">
+                      {botaoVia('emprestimo', f.emprestimo_id, 'Contrato de empréstimo assinado', `Empréstimo de ${fmtData(f.data_emprestimo)}`)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -496,9 +543,18 @@ export default function CentralFuncionarioPage() {
           </div>
         )}
 
+        <DocumentosEmitidos funcionarioId={id} />
+
         </>}
         </div>
       </div>
+
+      {viaAssinada && (
+        <ModalDocumentosAssinados origem={viaAssinada.origem} refId={viaAssinada.refId}
+          titulo={viaAssinada.titulo} subtitulo={viaAssinada.subtitulo}
+          onClose={() => setViaAssinada(null)}
+          onChange={qtd => marcarAssinado(viaAssinada.origem, viaAssinada.refId, qtd)} />
+      )}
 
       {showEdit && (
         <ModalFuncionario

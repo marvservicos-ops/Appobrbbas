@@ -1,12 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { X, Loader2, Printer, FileText, Pencil, Undo2, Ban, CheckSquare, Square } from 'lucide-react'
+import { X, Loader2, Printer, FileText, Pencil, Undo2, Ban, CheckSquare, Square, FileCheck2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { mensagemErro } from '@/lib/erros'
 import ModalNovoEmprestimo from './ModalNovoEmprestimo'
 import { devolverItens } from './devolucao'
 import { nomeManutencao, type ManutencaoOpcao } from '@/lib/manutencaoOpcoes'
+import { ModalDocumentosAssinados } from '@/components/DocumentoAssinado'
+import { idsComDocAssinado } from '@/lib/documentosAssinados'
 
 type EmprestimoRow = {
   id: string
@@ -31,6 +33,8 @@ export default function ModalEmprestimos({ estoqueId, onClose, onChanged }: { es
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set())
   const [processando, setProcessando] = useState<string | null>(null)
   const [editando, setEditando] = useState<EmprestimoRow | null>(null)
+  const [assinados, setAssinados] = useState<Set<string>>(new Set())
+  const [viaAssinada, setViaAssinada] = useState<EmprestimoRow | null>(null)
 
   async function load() {
     const supabase = createClient()
@@ -74,6 +78,7 @@ export default function ModalEmprestimos({ estoqueId, onClose, onChanged }: { es
       for (const e of Array.from(map.values())) if (e.contrato_manutencao_id) e.manutencao_nome = nomes.get(e.contrato_manutencao_id) ?? 'Manutenção'
     }
     setEmprestimos(Array.from(map.values()).sort((a, b) => b.data_emprestimo.localeCompare(a.data_emprestimo)))
+    setAssinados(await idsComDocAssinado('emprestimo', Array.from(map.keys())))
     setLoading(false)
   }
 
@@ -189,6 +194,10 @@ export default function ModalEmprestimos({ estoqueId, onClose, onChanged }: { es
                         className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4F7CFF] hover:bg-[#EEF2FF] px-2 py-1.5 rounded-lg transition-colors">
                         <Printer size={13} /> Ver / Reimprimir contrato
                       </a>
+                      <button onClick={() => setViaAssinada(emp)}
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-1.5 rounded-lg transition-colors ${assinados.has(emp.id) ? 'text-emerald-700 hover:bg-emerald-50' : 'text-[#64748B] hover:bg-[#F1F5F9]'}`}>
+                        <FileCheck2 size={13} /> {assinados.has(emp.id) ? 'Contrato assinado' : 'Anexar assinado'}
+                      </button>
                       <button onClick={() => setEditando(emp)} disabled={ocupado}
                         className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B] hover:bg-[#F1F5F9] px-2 py-1.5 rounded-lg transition-colors">
                         <Pencil size={13} /> Editar
@@ -219,6 +228,14 @@ export default function ModalEmprestimos({ estoqueId, onClose, onChanged }: { es
           )}
         </div>
       </div>
+
+      {viaAssinada && (
+        <ModalDocumentosAssinados origem="emprestimo" refId={viaAssinada.id}
+          titulo="Contrato de empréstimo assinado"
+          subtitulo={`${viaAssinada.funcionario?.nome ?? '—'} · ${fmtData(viaAssinada.data_emprestimo)}`}
+          onClose={() => setViaAssinada(null)}
+          onChange={qtd => setAssinados(prev => { const n = new Set(prev); if (qtd > 0) n.add(viaAssinada.id); else n.delete(viaAssinada.id); return n })} />
+      )}
 
       {editando && (
         <ModalNovoEmprestimo ferramentasDisponiveis={[]} emprestimo={editando}

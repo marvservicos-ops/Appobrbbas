@@ -6,6 +6,8 @@ import { Plus, X, Calendar, DollarSign, Clock, ChevronDown, ChevronUp, Loader2, 
 import { hojeLocal, formatarCompetencia } from '@/lib/datas'
 import { mensagemErro } from '@/lib/erros'
 import { parseNumeroBR } from '@/lib/numero'
+import { prepararImagem } from '@/lib/utils/imagem'
+import { BotoesAnexarEscanear } from '@/components/DocumentoAssinado'
 
 const moeda = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0)
 const dataBR = (d: string) => d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR') : '—'
@@ -497,17 +499,15 @@ export default function GestaoPJPanel() {
                     className="w-full px-3 py-2 border border-[#E2E8F0] rounded-lg text-sm focus:outline-none focus:border-[#4F7CFF]" />
                 </div>
                 <div>
-                  <label className="text-xs text-[#64748B] font-medium block mb-1">Arquivo do contrato (PDF/DOCX)</label>
+                  <label className="text-xs text-[#64748B] font-medium block mb-1">Contrato assinado (PDF, imagem ou DOCX)</label>
                   {fContrato.arquivo_url
                     ? <div className="flex items-center gap-2">
                         <button type="button" onClick={() => abrirArquivo(fContrato.arquivo_url)} className="text-xs text-[#4F7CFF] underline truncate flex-1 text-left">Ver contrato</button>
                         <button onClick={() => setFContrato(p => ({ ...p, arquivo_url: '' }))} className="text-[#94A3B8] hover:text-red-400"><X size={12} /></button>
                       </div>
-                    : <label className={`flex items-center gap-2 px-3 py-2 border border-dashed border-[#E2E8F0] rounded-lg text-xs text-[#64748B] cursor-pointer hover:border-[#4F7CFF] ${uploadingComprovante ? 'opacity-50' : ''}`}>
-                        <input type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" className="hidden" disabled={uploadingComprovante}
-                          onChange={async e => { const f = e.target.files?.[0]; if (f) { const path = await uploadArquivo(f, 'contratos'); if (path) setFContrato(p => ({ ...p, arquivo_url: path })) } }} />
-                        {uploadingComprovante ? 'Enviando...' : 'Selecionar arquivo'}
-                      </label>}
+                    : <BotoesAnexarEscanear tamanho="pequeno" enviando={uploadingComprovante}
+                        aceita=".pdf,.doc,.docx,image/*,.heic,.heif" tituloScanner="Escanear contrato assinado"
+                        onArquivos={async fs => { const path = await uploadArquivo(await prepararImagem(fs[0]), 'contratos'); if (path) setFContrato(p => ({ ...p, arquivo_url: path })) }} />}
                 </div>
                 <div className="flex justify-end gap-2 pt-1">
                   <button onClick={() => { setShowAddContrato(false); setEditandoContrato(null) }} className="px-4 py-2 text-sm text-[#64748B] hover:bg-[#F1F5F9] rounded-lg transition-colors">Cancelar</button>

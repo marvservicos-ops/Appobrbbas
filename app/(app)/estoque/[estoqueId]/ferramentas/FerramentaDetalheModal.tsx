@@ -16,6 +16,7 @@ import { hojeLocal } from '@/lib/datas'
 import { arred, formatarQtd, numeroOuPadrao, parseNumeroBR } from '@/lib/numero'
 import { ajustarSaldo } from '@/lib/estoque/saldo'
 import { abrirAbaVazia } from './devolucao'
+import { DocumentosAssinados } from '@/components/DocumentoAssinado'
 
 function statusLabelMap(modoPatrimonio: boolean): Record<string, string> {
   return modoPatrimonio
@@ -848,6 +849,17 @@ export default function FerramentaDetalheModal({ ferramentaId, modoPatrimonio = 
                   </button>
                 )}
               </div>
+
+              {/* Via assinada do contrato (mala) ou do empréstimo em aberto */}
+              {ferramenta.eh_mala ? (
+                <DocumentosAssinados key={`mala-${ferramenta.id}`} origem="mala" refId={ferramenta.id}
+                  titulo="Contrato da mala assinado"
+                  descricao={ferramenta.responsavel_atual ? `Responsável atual: ${ferramenta.responsavel_atual.nome}. Anexe a via assinada a cada troca de responsável.` : undefined} />
+              ) : itemAberto?.emprestimo_id && !ferramenta.mala_id ? (
+                <DocumentosAssinados key={`emp-${itemAberto.emprestimo_id}`} origem="emprestimo" refId={itemAberto.emprestimo_id}
+                  titulo="Contrato de empréstimo assinado"
+                  descricao={itemAberto.emprestimo?.funcionario ? `Empréstimo para ${itemAberto.emprestimo.funcionario.nome} em ${fmtData(itemAberto.emprestimo.data_emprestimo)}.` : undefined} />
+              ) : null}
 
               {/* Conteúdo da mala */}
               {ferramenta.eh_mala && (

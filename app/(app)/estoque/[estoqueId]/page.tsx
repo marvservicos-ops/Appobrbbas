@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation'
 import Image from 'next/image'
 import { ArrowLeft, Plus, Upload, Package, Thermometer, Droplets, Shield, Sparkles, Shirt, Wrench, Building2, Hammer, Trash2, X, Loader2, ChevronDown, ChevronUp, Pencil, CheckSquare, Square, Camera, Search, AlertTriangle, ScanLine, Undo2, ClipboardList, Scale, BarChart3, ClipboardCheck } from 'lucide-react'
 import BarcodeScannerModal from '@/components/BarcodeScannerModal'
+import { DocumentosAssinados } from '@/components/DocumentoAssinado'
 import { createClient } from '@/lib/supabase/client'
 import { converterSeForHeic } from '@/lib/utils/heic'
 import { sanitizarNomeArquivo } from '@/lib/utils/nomeArquivo'
@@ -1494,6 +1495,13 @@ function ModalDetalheRegistro({ registro, campos, estoqueIcone, podeDevolver, on
               ))}
             </div>
           )}
+          <div className="pt-3 border-t border-[#F1F5F9]">
+            <DocumentosAssinados
+              origem={registro.lote_id ? 'estoque_lote' : 'estoque_registro'}
+              refId={registro.lote_id ?? registro.id}
+              titulo={podeImprimir ? 'Termo assinado' : 'Documento assinado'}
+              descricao={registro.lote_id ? 'Vale para todos os itens desta mesma entrega.' : undefined} />
+          </div>
           {registro.assinatura_url && (
             <div className="pt-3 border-t border-[#F1F5F9]">
               <p className="text-xs text-[#64748B] mb-1.5">Assinatura</p>
