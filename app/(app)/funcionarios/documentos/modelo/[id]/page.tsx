@@ -100,7 +100,12 @@ export default function ModeloDocumentoPage() {
   }, [id, novo])
 
   const somenteLeitura = !!original && !original.atual
-  const criaNovaVersao = !!original && emitidosDestaVersao > 0
+  // Mudou só o "Gera o documento"? Não mexe no texto emitido: grava na versão atual
+  const soLigacao = !!original && (original.doc_tipo_id ?? null) !== form.doc_tipo_id
+    && form.nome.trim() === original.nome && form.exige_assinatura === original.exige_assinatura
+    && form.coletivo === original.coletivo && form.conteudo_html === original.conteudo_html
+    && JSON.stringify(form.campos_extras) === JSON.stringify(original.campos_extras ?? [])
+  const criaNovaVersao = !!original && emitidosDestaVersao > 0 && !soLigacao
   const desconhecidos = useMemo(() => camposDesconhecidos(form.conteudo_html, form.campos_extras), [form.conteudo_html, form.campos_extras])
   const colchetes = useMemo(() => colchetesNoTexto(form.conteudo_html), [form.conteudo_html])
 
@@ -172,6 +177,14 @@ export default function ModeloDocumentoPage() {
       setSalvando(false)
       if (error) { setErro(mensagemErro(error, 'Erro ao salvar o modelo')); return }
       router.replace(`/funcionarios/documentos/modelo/${data.id}`)
+      return
+    }
+
+    if (soLigacao) {
+      const { error } = await supabase.from('doc_modelos').update({ doc_tipo_id: form.doc_tipo_id }).eq('id', original.id)
+      setSalvando(false)
+      if (error) { setErro(mensagemErro(error, 'Erro ao salvar o modelo')); return }
+      router.push('/funcionarios/documentos')
       return
     }
 
