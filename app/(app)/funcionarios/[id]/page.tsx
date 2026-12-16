@@ -10,6 +10,7 @@ import GestaoPJPanel from '@/components/GestaoPJPanel'
 import { formatarData } from '@/lib/datas'
 import ModalFuncionario, { ehPJ, type Funcionario, type RegraExtra } from '../ModalFuncionario'
 import DocumentosEmitidos from './DocumentosEmitidos'
+import DocumentacaoFuncionario from './DocumentacaoFuncionario'
 import { ModalDocumentosAssinados } from '@/components/DocumentoAssinado'
 import { idsComDocAssinado, type OrigemDocAssinado } from '@/lib/documentosAssinados'
 
@@ -542,6 +543,8 @@ export default function CentralFuncionarioPage() {
             </table>
           </div>
         )}
+
+        <DocumentacaoFuncionario funcionarioId={id} />
 
         <DocumentosEmitidos funcionarioId={id} />
 
