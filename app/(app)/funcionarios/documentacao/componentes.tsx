@@ -45,6 +45,14 @@ const arquivoDe = arquivoDoRegistro
 function BotaoVer({ r }: { r: DocRegistro }) {
   const path = arquivoDe(r)
   if (!path) {
+    // Certificado gerado na turma, ainda sem a via assinada: reimprime
+    if (r.lote?.certificado && r.lote_id) {
+      return (
+        <Link href={`/print/certificado/${r.lote_id}?registro=${r.id}`} target="_blank" className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#4F7CFF]" title="Imprimir certificado" aria-label="Imprimir certificado">
+          <Printer size={14} />
+        </Link>
+      )
+    }
     // Gerado em Documentos RH sem via assinada: abre a impressão do documento
     if (!r.emitido) return null
     return (

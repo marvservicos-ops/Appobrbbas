@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Plus, Pencil, Loader2, FolderCheck, Paperclip } from 'lucide-react'
+import { ArrowLeft, Plus, Pencil, Loader2, FolderCheck, Paperclip, Award } from 'lucide-react'
 import Topbar from '@/components/Topbar'
 import { useAccess } from '@/lib/useAccess'
 import { mensagemErro } from '@/lib/erros'
@@ -62,9 +62,15 @@ export default function TiposDocumentoPage() {
             <h1 className="font-syne text-xl md:text-2xl font-bold text-[#0F172A]">Tipos de documento</h1>
             <p className="text-xs md:text-sm text-[#64748B] mt-0.5">O que é controlado, por quanto tempo vale e de quem é obrigatório</p>
           </div>
-          <button onClick={() => setModal({ tipo: null })} className="btn-primary text-sm whitespace-nowrap">
-            <Plus size={15} /> Novo tipo
-          </button>
+          <div className="flex items-center gap-2">
+            <Link href="/funcionarios/documentacao/certificado"
+              className="flex items-center gap-2 text-sm px-3 py-2 rounded-xl border border-[#E2E8F0] text-[#64748B] hover:bg-[#F1F5F9] transition-colors font-medium whitespace-nowrap">
+              <Award size={15} /> Certificados
+            </Link>
+            <button onClick={() => setModal({ tipo: null })} className="btn-primary text-sm whitespace-nowrap">
+              <Plus size={15} /> Novo tipo
+            </button>
+          </div>
         </div>
 
         {erro && <p className="text-sm text-[#EF4444] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-3 py-2 mb-4">{erro}</p>}
@@ -97,6 +103,7 @@ export default function TiposDocumentoPage() {
                       <p className="font-medium text-[#0F172A]">{t.nome}</p>
                       <p className="text-xs text-[#94A3B8] flex items-center gap-2">
                         {t.exige_anexo && <span className="inline-flex items-center gap-1"><Paperclip size={11} /> Exige arquivo</span>}
+                        {t.cert_ativo && <span className="inline-flex items-center gap-1 text-[#4F7CFF]"><Award size={11} /> Certificado</span>}
                         {!t.ativo && <span className="text-[#EF4444]">Inativo</span>}
                       </p>
                     </td>

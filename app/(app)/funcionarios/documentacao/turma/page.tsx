@@ -8,7 +8,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, Loader2, Search, Users, FileText, Printer, GraduationCap, TriangleAlert, CheckCircle2 } from 'lucide-react'
+import { ArrowLeft, Loader2, Search, Users, FileText, Printer, GraduationCap, TriangleAlert, CheckCircle2, Award } from 'lucide-react'
 import Topbar from '@/components/Topbar'
 import { createClient } from '@/lib/supabase/client'
 import { useAccess } from '@/lib/useAccess'
@@ -19,12 +19,14 @@ import {
 } from '@/lib/documentosFuncionario'
 import { emitirDocumento } from '@/lib/emitirDocumento'
 import {
-  carregarDocumentacao, chaveExig, definirExigencias, erroMigracao, montarItem, textoValidade,
-  type DadosDocumentacao, type DocRegistro,
+  CERT_PADRAO, carregarConfigCertificado, carregarDocumentacao, chaveExig, definirExigencias, erroMigracao, montarItem, textoValidade,
+  type ConfigCertificado, type DadosDocumentacao, type DocRegistro,
 } from '@/lib/documentacao'
 import { BadgeSituacao } from '../componentes'
 
-type Lote = { id: string; tipo_id: string; valores_extras: Record<string, string> | null; modelos: string[] | null; created_at: string }
+type Lote = { id: string; tipo_id: string; valores_extras: Record<string, string> | null; modelos: string[] | null; certificado: boolean; created_at: string }
+
+const GRUPO_LISTA_PRESENCA = '7d0c1a10-0011-4000-8000-000000000011'
 
 const campoLongo = (c: CampoExtra) => /conteudo|observ|descri/i.test(c.chave) || c.padrao.length > 80 || c.padrao.includes('\n')
 
@@ -45,7 +47,11 @@ function Turma() {
   const [busca, setBusca] = useState('')
   const [gerando, setGerando] = useState(false)
   const [erro, setErro] = useState('')
-  const [resultado, setResultado] = useState<{ nome: string; emissaoId: string; coletivo: boolean }[] | null>(null)
+  const [resultado, setResultado] = useState<{ nome: string; href: string }[] | null>(null)
+  const [cfgCert, setCfgCert] = useState<ConfigCertificado>(CERT_PADRAO)
+  const [comCertificado, setComCertificado] = useState(true)
+  const [local, setLocal] = useState('')
+  const [carga, setCarga] = useState('')
 
   useEffect(() => {
     if (!accessLoading && !isAdmin) router.replace('/obras')
@@ -55,13 +61,15 @@ function Turma() {
     async function load() {
       const sb = createClient()
       try {
-        const [d, { data: mods }, { data: fs }, { data: emp }, { data: ls }] = await Promise.all([
+        const [d, { data: mods }, { data: fs }, { data: emp }, { data: ls }, cfg] = await Promise.all([
           carregarDocumentacao(),
           sb.from('doc_modelos').select('*').eq('atual', true).eq('ativo', true).order('nome'),
           sb.from('funcionarios').select('id, nome, cpf, cargo, funcao, telefone, email, data_admissao').eq('ativo', true).order('nome'),
           sb.from('configuracoes_empresa').select('valor').eq('chave', 'dados_empresa').maybeSingle(),
-          sb.from('doc_lotes').select('id, tipo_id, valores_extras, modelos, created_at').eq('turma', true).order('created_at', { ascending: false }).limit(200),
+          sb.from('doc_lotes').select('id, tipo_id, valores_extras, modelos, certificado, created_at').eq('turma', true).order('created_at', { ascending: false }).limit(200),
+          carregarConfigCertificado().catch(() => CERT_PADRAO),
         ])
+        setCfgCert(cfg)
         setDados(d)
         setModelos((mods ?? []) as DocModelo[])
         setFuncs((fs ?? []) as FuncionarioDoc[])
@@ -93,14 +101,29 @@ function Turma() {
   // Troca de documento → modelos sugeridos, participantes e campos da última turma
   useEffect(() => {
     if (!dados || !tipo) return
-    const ligados = modelos.filter(m => m.doc_tipo_id === tipo.id).map(m => m.id)
+    const cert = !!tipo.cert_ativo
+    setComCertificado(cert)
+    // Com o certificado do app, sugere só a lista de presença; sem, os modelos ligados ao documento
+    const ligados = modelos.filter(m => m.doc_tipo_id === tipo.id && (!cert || m.coletivo)).map(m => m.id)
+    const lista = modelos.filter(m => m.grupo_id === GRUPO_LISTA_PRESENCA).map(m => m.id)
     const daUltima = (ultimaTurma?.modelos ?? []).filter(id => modelos.some(m => m.id === id))
-    setModelosSel(new Set(daUltima.length ? daUltima : ligados))
+    setModelosSel(new Set(ultimaTurma ? daUltima : ligados.length ? ligados : cert ? lista : []))
+    setLocal(ultimaTurma?.valores_extras?.local || cfgCert.local)
+    setCarga(ultimaTurma?.valores_extras?.carga_horaria || tipo.cert_carga_horaria || '')
     const ids = (params.get('funcionarios') ?? '').split(',').filter(Boolean)
     setSelecionados(new Set(ids.length ? ids : dados.funcionarios
       .filter(f => { const it = itens.get(f.id); return it?.exigido && it.situacao !== 'valido' })
       .map(f => f.id)))
-    setExtras(ultimaTurma?.valores_extras ?? {})
+    // Lista de presença e afins: já vêm com o texto do certificado da NR e o instrutor
+    const base: Record<string, string> = {}
+    if (cert) {
+      if (tipo.cert_treinamento) base.treinamento = tipo.cert_treinamento
+      if (tipo.cert_conteudo) base.conteudo_programatico = tipo.cert_conteudo
+      if (tipo.cert_carga_horaria) base.carga_horaria = tipo.cert_carga_horaria
+      base.instrutor_nome = cfgCert.instrutor_nome
+      base.instrutor_qualificacao = cfgCert.instrutor_qualificacao
+    }
+    setExtras({ ...base, ...(ultimaTurma?.valores_extras ?? {}) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tipoId, dados, modelos.length])
 
@@ -132,34 +155,46 @@ function Turma() {
   async function gerar() {
     setErro('')
     if (!tipo) { setErro('Escolha o documento.'); return }
-    if (escolhidosModelos.length === 0) { setErro('Escolha pelo menos um modelo (lista de presença, certificado...).'); return }
+    const certificado = comCertificado && !!tipo.cert_ativo
+    if (escolhidosModelos.length === 0 && !certificado) { setErro('Escolha pelo menos um modelo (lista de presença, certificado...).'); return }
+    if (certificado && (!local.trim() || !carga.trim())) { setErro('Informe o local e a carga horária do certificado.'); return }
     if (participantes.length === 0) { setErro('Escolha os participantes.'); return }
     if (!data) { setErro('Informe a data.'); return }
 
     setGerando(true)
     const sb = createClient()
-    const valores = Object.fromEntries(campos.map(c => [c.chave, valor(c)]))
+    const valores: Record<string, string> = Object.fromEntries(campos.map(c => [c.chave, valor(c)]))
+    if (certificado) { valores.local = local.trim(); valores.carga_horaria = carga.trim() }
     const autor = profile?.nome || profile?.email || null
     try {
       const { data: lote, error } = await sb.from('doc_lotes').insert({
-        tipo_id: tipo.id, data_documento: data, turma: true, valores_extras: valores, modelos: escolhidosModelos.map(m => m.id),
+        tipo_id: tipo.id, data_documento: data, turma: true, certificado, valores_extras: valores, modelos: escolhidosModelos.map(m => m.id),
       }).select('id').single()
       if (error) throw error
 
       // Individuais primeiro: o certificado é o documento que vai para a pasta
       const ordem = [...escolhidosModelos].sort((a, b) => Number(a.coletivo) - Number(b.coletivo))
-      const feitos: { nome: string; emissaoId: string; coletivo: boolean }[] = []
+      const feitos: { nome: string; href: string }[] = []
+      if (certificado) feitos.push({ nome: `certificados (${participantes.length})`, href: `/print/certificado/${lote.id}` })
       let principal: { id: string; funcionario_id: string }[] | null = null
       for (const m of ordem) {
         const extrasModelo = Object.fromEntries((m.campos_extras ?? []).map(c => [c.chave, valores[c.chave] ?? c.padrao]))
         const r = await emitirDocumento({ modelo: m, funcionarios: participantes, data, extras: extrasModelo, empresa, emitidoPorNome: autor })
-        feitos.push({ nome: m.nome, emissaoId: r.emissaoId, coletivo: m.coletivo })
-        if (!principal) principal = r.emitidos
+        feitos.push({ nome: m.coletivo ? m.nome : `${m.nome} (${participantes.length})`, href: `/print/documento/${r.emissaoId}` })
+        if (!principal && !certificado) principal = r.emitidos
       }
 
       // Lança na pasta de cada participante, ligado ao documento emitido (se o
       // modelo já é ligado a este tipo, o banco já lançou: só marca a turma)
-      if (principal?.length) {
+      if (certificado) {
+        // Certificado do app: lança direto, aguardando a via assinada pelo funcionário
+        const { error: e3 } = await sb.from('doc_registros').insert(participantes.map(f => ({
+          funcionario_id: f.id, tipo_id: tipo.id, lote_id: lote.id, data_documento: data, pendente_assinatura: true,
+          cargo_funcao: [f.cargo, f.funcao].map(v => (v ?? '').trim()).filter(Boolean).join(' / '),
+        })))
+        if (e3) throw e3
+        await definirExigencias(participantes.filter(f => !dados!.exigencias.has(chaveExig(f.id, tipo.id))).map(f => ({ funcionario_id: f.id, tipo_id: tipo.id })), true)
+      } else if (principal?.length) {
         const ids = principal.map(e => e.id)
         await sb.from('doc_registros').update({ lote_id: lote.id }).in('emitido_id', ids)
         const { data: ja } = await sb.from('doc_registros').select('emitido_id').in('emitido_id', ids)
@@ -197,12 +232,12 @@ function Turma() {
             <h1 className="font-syne text-lg font-bold text-[#0F172A]">Turma gerada</h1>
             <p className="text-sm text-[#64748B] mt-1">
               {tipo?.nome} lançado na pasta de {participantes.length} funcionário(s), aguardando a via assinada.
-              Depois de assinado, anexe na pasta de cada um (Funcionários → ficha → Documentos emitidos).
+              Depois de assinado, anexe o arquivo na Documentação (editar o lançamento) ou na ficha de cada funcionário.
             </p>
             <div className="flex flex-col gap-2 mt-5">
               {resultado.map(r => (
-                <a key={r.emissaoId} href={`/print/documento/${r.emissaoId}`} target="_blank" rel="noreferrer" className="btn-secondary justify-start">
-                  <Printer size={15} /> Imprimir {r.nome}{r.coletivo ? '' : ` (${participantes.length})`}
+                <a key={r.href} href={r.href} target="_blank" rel="noreferrer" className="btn-secondary justify-start">
+                  <Printer size={15} /> Imprimir {r.nome}
                 </a>
               ))}
             </div>
@@ -239,8 +274,14 @@ function Turma() {
           </select>
           {tipo && <p className="text-xs text-[#64748B]">Validade: {textoValidade(tipo)}{ultimaTurma ? ' · campos preenchidos com os da última turma' : ''}</p>}
 
+          {tipo?.cert_ativo && (
+            <label className="flex items-center gap-2 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] px-3 py-2.5 text-sm text-[#3730A3] cursor-pointer">
+              <input type="checkbox" checked={comCertificado} onChange={e => setComCertificado(e.target.checked)} />
+              <Award size={15} /> Certificado {tipo.cert_norma || tipo.nome} gerado pelo app (um por participante, fica na pasta)
+            </label>
+          )}
           <div>
-            <p className="text-xs font-medium text-[#64748B] mb-1.5">Documentos a gerar</p>
+            <p className="text-xs font-medium text-[#64748B] mb-1.5">{tipo?.cert_ativo && comCertificado ? 'Outros documentos (ex.: lista de presença)' : 'Documentos a gerar'}</p>
             <div className="border border-[#E2E8F0] rounded-lg divide-y divide-[#F1F5F9] max-h-60 overflow-y-auto">
               {[...modelos].sort((a, b) => Number(b.doc_tipo_id === tipoId) - Number(a.doc_tipo_id === tipoId) || a.nome.localeCompare(b.nome)).map(m => (
                 <label key={m.id} className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-[#F8FAFC]">
@@ -294,7 +335,19 @@ function Turma() {
               <label className="block text-sm font-medium text-[#374151] mb-1.5">Data do treinamento (vale a partir dela)</label>
               <input type="date" className="field" value={data} onChange={e => setData(e.target.value)} />
             </div>
-            {campos.filter(c => !campoLongo(c)).map(c => (
+            {tipo?.cert_ativo && comCertificado && (
+              <>
+                <div>
+                  <label className="block text-sm font-medium text-[#374151] mb-1.5">Local do treinamento</label>
+                  <input className="field" value={local} onChange={e => setLocal(e.target.value)} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-[#374151] mb-1.5">Carga horária</label>
+                  <input className="field" value={carga} onChange={e => setCarga(e.target.value)} />
+                </div>
+              </>
+            )}
+            {campos.filter(c => !campoLongo(c) && !(tipo?.cert_ativo && comCertificado && (c.chave === 'local' || c.chave === 'carga_horaria'))).map(c => (
               <div key={c.chave}>
                 <label className="block text-sm font-medium text-[#374151] mb-1.5">{c.rotulo}</label>
                 <input className="field" value={valor(c)} onChange={e => setExtras(x => ({ ...x, [c.chave]: e.target.value }))} />

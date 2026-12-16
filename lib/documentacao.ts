@@ -22,6 +22,13 @@ export interface DocTipo {
   aviso_dias: number
   exige_anexo: boolean
   ativo: boolean
+  // certificado de treinamento gerado pelo app
+  cert_ativo?: boolean
+  cert_norma?: string | null
+  cert_subtitulo?: string | null
+  cert_treinamento?: string | null
+  cert_carga_horaria?: string | null
+  cert_conteudo?: string | null
 }
 
 export interface DocRegistro {
@@ -38,7 +45,8 @@ export interface DocRegistro {
   observacoes: string | null
   created_at: string
   emitido_id: string | null
-  lote?: { arquivo_path: string | null; arquivo_nome: string | null } | null
+  pendente_assinatura?: boolean
+  lote?: { arquivo_path: string | null; arquivo_nome: string | null; certificado?: boolean } | null
   // documento gerado em Documentos RH (modelos)
   emitido?: { status: 'pendente' | 'assinado' | 'entregue'; arquivo_assinado_path: string | null; emissao_id: string } | null
 }
@@ -124,7 +132,9 @@ export function montarItem(funcionario: FuncionarioDocs, tipo: DocTipo, registro
   if (!atual) return { ...base, situacao: 'faltando', validade: null, dias: null, semAnexo: false, prazoUsado: null }
 
   // Emitido em Documentos RH e ainda sem a via assinada
-  const aguardando = !atual.arquivo_path && atual.emitido?.status === 'pendente' && !atual.emitido.arquivo_assinado_path
+  const aguardando = !atual.arquivo_path && (
+    (atual.emitido?.status === 'pendente' && !atual.emitido.arquivo_assinado_path)
+    || (!!atual.pendente_assinatura && !atual.lote?.arquivo_path))
   const temArquivo = !!(atual.arquivo_path || atual.lote?.arquivo_path || atual.emitido?.arquivo_assinado_path)
     || (!!atual.emitido && atual.emitido.status !== 'pendente') // sem assinatura: o próprio documento emitido vale
   const semAnexo = tipo.exige_anexo && !temArquivo && !aguardando
@@ -165,7 +175,7 @@ export async function carregarDocumentacao(funcionarioId?: string): Promise<Dado
   const sb = createClient()
   let qFunc = sb.from('funcionarios').select('id, nome, cargo, funcao').eq('ativo', true).order('nome')
   let qExig = sb.from('doc_exigencias').select('funcionario_id, tipo_id')
-  let qReg = sb.from('doc_registros').select('*, lote:lote_id(arquivo_path, arquivo_nome), emitido:emitido_id(status, arquivo_assinado_path, emissao_id)')
+  let qReg = sb.from('doc_registros').select('*, lote:lote_id(arquivo_path, arquivo_nome, certificado), emitido:emitido_id(status, arquivo_assinado_path, emissao_id)')
   if (funcionarioId) {
     qFunc = sb.from('funcionarios').select('id, nome, cargo, funcao').eq('id', funcionarioId)
     qExig = qExig.eq('funcionario_id', funcionarioId)
@@ -252,4 +262,45 @@ export async function subirArquivoDocumentacao(pasta: string, file: File) {
 export async function removerArquivoDocumentacao(path: string | null | undefined) {
   if (!path) return
   await createClient().storage.from(BUCKET_DOCUMENTACAO).remove([path])
+}
+
+// ── Certificado de treinamento (NR) ──
+
+export interface ConfigCertificado {
+  instrutor_nome: string
+  instrutor_qualificacao: string
+  instrutor_registro: string
+  empresa_nome: string
+  local: string
+  cidade: string
+  assinatura_path: string | null
+  usar_assinatura: boolean
+}
+
+export const CERT_PADRAO: ConfigCertificado = {
+  instrutor_nome: 'João Victor Leal Sameiro',
+  instrutor_qualificacao: 'engenheiro de segurança do trabalho',
+  instrutor_registro: 'CREA 2021108801',
+  empresa_nome: 'MARV MANUTENÇÃO E SERVIÇOS',
+  local: 'Rua Cândido Benício, nº 2326',
+  cidade: 'Rio de Janeiro',
+  assinatura_path: null,
+  usar_assinatura: true,
+}
+
+export const CERT_FUNDO = '/certificado/fundo.jpg'
+export const CERT_LOGO = '/certificado/logo.png'
+
+export async function carregarConfigCertificado(): Promise<ConfigCertificado> {
+  const { data } = await createClient().from('configuracoes_empresa').select('valor').eq('chave', 'certificado_nr').maybeSingle()
+  return { ...CERT_PADRAO, ...((data?.valor as Partial<ConfigCertificado>) ?? {}) }
+}
+
+export async function salvarConfigCertificado(cfg: ConfigCertificado) {
+  const sb = createClient()
+  const { data } = await sb.from('configuracoes_empresa').select('chave').eq('chave', 'certificado_nr').maybeSingle()
+  const { error } = data
+    ? await sb.from('configuracoes_empresa').update({ valor: cfg }).eq('chave', 'certificado_nr')
+    : await sb.from('configuracoes_empresa').insert({ chave: 'certificado_nr', descricao: 'Certificados de treinamento (NR)', valor: cfg })
+  if (error) throw error
 }

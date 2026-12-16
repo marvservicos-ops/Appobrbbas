@@ -25,6 +25,15 @@ export default function ModalTipoDocumento({ tipo, funcionarios, exigidos, onClo
   const [aviso, setAviso] = useState(String(tipo?.aviso_dias ?? 30))
   const [exigeAnexo, setExigeAnexo] = useState(tipo?.exige_anexo ?? true)
   const [ativo, setAtivo] = useState(tipo?.ativo ?? true)
+  const [cert, setCert] = useState({
+    ativo: tipo?.cert_ativo ?? false,
+    norma: tipo?.cert_norma ?? '',
+    subtitulo: tipo?.cert_subtitulo ?? '',
+    treinamento: tipo?.cert_treinamento ?? '',
+    carga: tipo?.cert_carga_horaria ?? '',
+    conteudo: tipo?.cert_conteudo ?? '',
+  })
+  const setC = (k: keyof typeof cert, v: string | boolean) => setCert(c => ({ ...c, [k]: v }))
   const [marcados, setMarcados] = useState<Set<string>>(new Set(exigidos))
   const [busca, setBusca] = useState('')
   const [salvando, setSalvando] = useState(false)
@@ -50,6 +59,7 @@ export default function ModalTipoDocumento({ tipo, funcionarios, exigidos, onClo
     if (!nome.trim()) { setErro('Informe o nome do documento.'); return }
     const n = Number(qtd)
     if (modo === 'meses' && (!Number.isInteger(n) || n <= 0)) { setErro('Informe o prazo de validade (número inteiro maior que zero).'); return }
+    if (cert.ativo && (!cert.treinamento.trim() || !cert.carga.trim())) { setErro('Para o certificado, informe o nome do treinamento e a carga horária.'); return }
     const avisoN = Number(aviso)
     if (!Number.isInteger(avisoN) || avisoN < 0) { setErro('Informe os dias de aviso (0 ou mais).'); return }
 
@@ -63,6 +73,12 @@ export default function ModalTipoDocumento({ tipo, funcionarios, exigidos, onClo
       aviso_dias: avisoN,
       exige_anexo: exigeAnexo,
       ativo,
+      cert_ativo: cert.ativo,
+      cert_norma: cert.norma.trim() || null,
+      cert_subtitulo: cert.subtitulo.trim() || null,
+      cert_treinamento: cert.treinamento.trim() || null,
+      cert_carga_horaria: cert.carga.trim() || null,
+      cert_conteudo: cert.conteudo.trim() || null,
       updated_at: new Date().toISOString(),
     }
     const res = tipo
@@ -137,6 +153,41 @@ export default function ModalTipoDocumento({ tipo, funcionarios, exigidos, onClo
             <div>
               <label className="text-xs font-medium text-[#64748B]">Observações (opcional)</label>
               <textarea className="field mt-1" rows={2} value={descricao} onChange={e => setDescricao(e.target.value)} />
+            </div>
+            <div className="rounded-lg border border-[#E2E8F0] p-3 space-y-2">
+              <label className="flex items-center gap-2 text-sm text-[#374151] font-medium">
+                <input type="checkbox" checked={cert.ativo} onChange={e => setC('ativo', e.target.checked)} />
+                Gerar certificado de treinamento pelo app
+              </label>
+              {cert.ativo && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[11px] text-[#64748B]">Norma</label>
+                      <input className="field mt-0.5" value={cert.norma} placeholder="NR-06" onChange={e => setC('norma', e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-[#64748B]">Carga horária</label>
+                      <input className="field mt-0.5" value={cert.carga} placeholder="04 horas" onChange={e => setC('carga', e.target.value)} />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-[#64748B]">Subtítulo (abaixo de CERTIFICADO)</label>
+                    <input className="field mt-0.5" value={cert.subtitulo} placeholder="NORMA REGULAMENTADORA - 06" onChange={e => setC('subtitulo', e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-[#64748B]">Nome do treinamento (no texto)</label>
+                    <input className="field mt-0.5" value={cert.treinamento} placeholder="NR 06 - EQUIPAMENTO DE PROTEÇÃO INDIVIDUAL - E.P.I" onChange={e => setC('treinamento', e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-[#64748B]">Conteúdo programático (um item por linha)</label>
+                    <textarea className="field mt-0.5 text-xs" rows={7} value={cert.conteudo} onChange={e => setC('conteudo', e.target.value)} />
+                  </div>
+                  {tipo?.cert_ativo && (
+                    <a href={`/print/certificado/exemplo?tipo=${tipo.id}`} target="_blank" rel="noreferrer" className="text-xs text-[#4F7CFF] hover:underline">Ver exemplo (salve antes para ver as mudanças)</a>
+                  )}
+                </>
+              )}
             </div>
             {tipo && (
               <label className="flex items-center gap-2 text-sm text-[#374151]">
