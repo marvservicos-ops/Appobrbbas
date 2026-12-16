@@ -37,7 +37,10 @@ export interface DocRegistro {
   arquivo_tipo: string | null
   observacoes: string | null
   created_at: string
+  emitido_id: string | null
   lote?: { arquivo_path: string | null; arquivo_nome: string | null } | null
+  // documento gerado em Documentos RH (modelos)
+  emitido?: { status: 'pendente' | 'assinado' | 'entregue'; arquivo_assinado_path: string | null; emissao_id: string } | null
 }
 
 export interface FuncionarioDocs {
@@ -47,7 +50,7 @@ export interface FuncionarioDocs {
   funcao: string | null
 }
 
-export type Situacao = 'valido' | 'vence' | 'vencido' | 'desatualizado' | 'faltando'
+export type Situacao = 'valido' | 'vence' | 'vencido' | 'desatualizado' | 'faltando' | 'aguardando'
 
 export interface ItemDoc {
   funcionario: FuncionarioDocs
@@ -66,8 +69,9 @@ export const SITUACAO: Record<Situacao, { texto: string; cls: string; dot: strin
   vencido: { texto: 'Vencido', cls: 'bg-red-50 text-red-700', dot: 'bg-red-100 text-red-700', ordem: 0 },
   desatualizado: { texto: 'Desatualizado', cls: 'bg-red-50 text-red-700', dot: 'bg-red-100 text-red-700', ordem: 1 },
   faltando: { texto: 'Faltando', cls: 'bg-slate-100 text-slate-600', dot: 'bg-slate-100 text-slate-500', ordem: 2 },
-  vence: { texto: 'Vence em breve', cls: 'bg-amber-50 text-amber-700', dot: 'bg-amber-100 text-amber-700', ordem: 3 },
-  valido: { texto: 'Válido', cls: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-100 text-emerald-700', ordem: 4 },
+  aguardando: { texto: 'Aguardando assinatura', cls: 'bg-indigo-50 text-indigo-700', dot: 'bg-indigo-100 text-indigo-700', ordem: 3 },
+  vence: { texto: 'Vence em breve', cls: 'bg-amber-50 text-amber-700', dot: 'bg-amber-100 text-amber-700', ordem: 4 },
+  valido: { texto: 'Válido', cls: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-100 text-emerald-700', ordem: 5 },
 }
 
 export const cargoFuncao = (f: { cargo: string | null; funcao: string | null }) =>
@@ -106,6 +110,7 @@ export function textoDias(item: Pick<ItemDoc, 'situacao' | 'dias' | 'validade' |
   const { situacao, dias } = item
   if (situacao === 'faltando') return 'Nunca enviado'
   if (situacao === 'desatualizado') return 'Função mudou'
+  if (situacao === 'aguardando') return 'Aguardando assinatura'
   if (dias == null) return item.tipo.validade_modo === 'mudanca_funcao' ? 'Até mudar de função' : 'Não vence'
   if (dias < 0) return `Vencido há ${-dias} ${dias === -1 ? 'dia' : 'dias'}`
   if (dias === 0) return 'Vence hoje'
@@ -118,9 +123,17 @@ export function montarItem(funcionario: FuncionarioDocs, tipo: DocTipo, registro
   const base = { funcionario, tipo, atual, historico: ordenados.slice(1), exigido }
   if (!atual) return { ...base, situacao: 'faltando', validade: null, dias: null, semAnexo: false, prazoUsado: null }
 
-  const temArquivo = !!(atual.arquivo_path || atual.lote?.arquivo_path)
-  const semAnexo = tipo.exige_anexo && !temArquivo
+  // Emitido em Documentos RH e ainda sem a via assinada
+  const aguardando = !atual.arquivo_path && atual.emitido?.status === 'pendente' && !atual.emitido.arquivo_assinado_path
+  const temArquivo = !!(atual.arquivo_path || atual.lote?.arquivo_path || atual.emitido?.arquivo_assinado_path)
+    || (!!atual.emitido && atual.emitido.status !== 'pendente') // sem assinatura: o próprio documento emitido vale
+  const semAnexo = tipo.exige_anexo && !temArquivo && !aguardando
   const validade = validadeDoRegistro(tipo, atual)
+
+  if (aguardando) {
+    const dias = validade ? diasEntre(hoje, validade) : null
+    return { ...base, situacao: 'aguardando', validade, dias, semAnexo: false, prazoUsado: null }
+  }
 
   if (tipo.validade_modo === 'mudanca_funcao') {
     const mudou = (atual.cargo_funcao ?? '') !== cargoFuncao(funcionario)
@@ -152,7 +165,7 @@ export async function carregarDocumentacao(funcionarioId?: string): Promise<Dado
   const sb = createClient()
   let qFunc = sb.from('funcionarios').select('id, nome, cargo, funcao').eq('ativo', true).order('nome')
   let qExig = sb.from('doc_exigencias').select('funcionario_id, tipo_id')
-  let qReg = sb.from('doc_registros').select('*, lote:lote_id(arquivo_path, arquivo_nome)')
+  let qReg = sb.from('doc_registros').select('*, lote:lote_id(arquivo_path, arquivo_nome), emitido:emitido_id(status, arquivo_assinado_path, emissao_id)')
   if (funcionarioId) {
     qFunc = sb.from('funcionarios').select('id, nome, cargo, funcao').eq('id', funcionarioId)
     qExig = qExig.eq('funcionario_id', funcionarioId)
@@ -192,7 +205,7 @@ export function montarItens(d: DadosDocumentacao, incluirNaoExigidos = false): I
 }
 
 export function contar(itens: ItemDoc[]) {
-  const c = { valido: 0, vence: 0, vencido: 0, desatualizado: 0, faltando: 0, semAnexo: 0 }
+  const c = { valido: 0, vence: 0, vencido: 0, desatualizado: 0, faltando: 0, aguardando: 0, semAnexo: 0 }
   for (const i of itens) {
     if (!i.exigido) continue
     c[i.situacao]++
@@ -202,6 +215,11 @@ export function contar(itens: ItemDoc[]) {
 }
 
 export const dataBR = formatarData
+
+// Caminho do arquivo do lançamento (próprio, do lote ou a via assinada do documento emitido)
+export function arquivoDoRegistro(r: DocRegistro): string | null {
+  return r.arquivo_path ?? r.lote?.arquivo_path ?? r.emitido?.arquivo_assinado_path ?? null
+}
 
 // ── Gravação ──
 

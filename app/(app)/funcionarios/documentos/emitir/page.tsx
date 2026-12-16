@@ -13,9 +13,9 @@ import { useAccess } from '@/lib/useAccess'
 import { hojeLocal } from '@/lib/datas'
 import { mensagemErro } from '@/lib/erros'
 import {
-  CAMPO_LISTA_RECEBIMENTO, EMPRESA_DOCS_PADRAO, camposUsados, htmlListaRecebimento, pendenciasCadastro, preencher,
-  statusInicial, valoresFuncionario, valoresGerais, type DadosEmpresa, type DocModelo, type FuncionarioDoc,
+  EMPRESA_DOCS_PADRAO, camposUsados, pendenciasCadastro, type DadosEmpresa, type DocModelo, type FuncionarioDoc,
 } from '@/lib/documentosFuncionario'
+import { emitirDocumento } from '@/lib/emitirDocumento'
 
 function EmitirDocumento() {
   const router = useRouter()
@@ -92,34 +92,15 @@ function EmitirDocumento() {
     if (temFaltas && !confirmarFaltas) { setConfirmarFaltas(true); return }
     setGerando(true)
     setErro('')
-    const supabase = createClient()
-    const { data: emissao, error } = await supabase.from('doc_emissoes').insert({
-      modelo_id: modelo.id, data_emissao: data, valores_extras: extras, emitido_por_nome: profile?.nome || profile?.email || null,
-    }).select('id').single()
-    if (error || !emissao) { setGerando(false); setErro(mensagemErro(error, 'Erro ao emitir')); return }
-
-    const gerais = valoresGerais(modelo, empresa, data, extras)
-    let htmlColetivo = ''
-    if (modelo.coletivo) {
-      const lista = htmlListaRecebimento(escolhidos)
-      const texto = modelo.conteudo_html.includes(`{{${CAMPO_LISTA_RECEBIMENTO}}}`) ? modelo.conteudo_html : modelo.conteudo_html + `<h2>Lista de recebimento</h2><p>{{${CAMPO_LISTA_RECEBIMENTO}}}</p>`
-      htmlColetivo = preencher(texto, gerais, lista)
-    }
-    const linhas = escolhidos.map(f => ({
-      emissao_id: emissao.id,
-      modelo_id: modelo.id,
-      funcionario_id: f.id,
-      conteudo_html: modelo.coletivo ? htmlColetivo : preencher(modelo.conteudo_html, { ...gerais, ...valoresFuncionario(f) }),
-      status: statusInicial(modelo),
-    }))
-    const { error: e2 } = await supabase.from('doc_emitidos').insert(linhas)
-    if (e2) {
-      await supabase.from('doc_emissoes').delete().eq('id', emissao.id)
+    try {
+      const { emissaoId } = await emitirDocumento({
+        modelo, funcionarios: escolhidos, data, extras, empresa, emitidoPorNome: profile?.nome || profile?.email || null,
+      })
+      router.push(`/print/documento/${emissaoId}`)
+    } catch (e) {
       setGerando(false)
-      setErro(mensagemErro(e2, 'Erro ao salvar os documentos emitidos'))
-      return
+      setErro(mensagemErro(e as Error, 'Erro ao emitir'))
     }
-    router.push(`/print/documento/${emissao.id}`)
   }
 
   if (loading) return <div><Topbar /><div className="flex justify-center py-20"><Loader2 className="animate-spin text-[#4F7CFF]" /></div></div>

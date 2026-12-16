@@ -34,7 +34,7 @@ function colchetesNoTexto(html: string): string[] {
   return Array.from(new Set(Array.from(texto.matchAll(/\[([^\[\]]{1,40})\]/g), m => m[1].trim())))
 }
 
-const VAZIO = { nome: '', versao: '1.0', vigencia: hojeLocal(), exige_assinatura: true, coletivo: false, conteudo_html: '', campos_extras: [] as CampoExtra[], arquivo_origem: null as string | null }
+const VAZIO = { nome: '', versao: '1.0', vigencia: hojeLocal(), exige_assinatura: true, coletivo: false, conteudo_html: '', campos_extras: [] as CampoExtra[], arquivo_origem: null as string | null, doc_tipo_id: null as string | null }
 
 export default function ModeloDocumentoPage() {
   const { id } = useParams<{ id: string }>()
@@ -53,6 +53,7 @@ export default function ModeloDocumentoPage() {
   const [erro, setErro] = useState('')
   const [preview, setPreview] = useState(false)
   const [versaoAberta, setVersaoAberta] = useState<DocModelo | null>(null)
+  const [tiposDoc, setTiposDoc] = useState<{ id: string; nome: string; ativo: boolean }[]>([])
   const insertRef = useRef<((text: string) => void) | null>(null)
   const arquivoRef = useRef<HTMLInputElement>(null)
 
@@ -69,6 +70,9 @@ export default function ModeloDocumentoPage() {
       ])
       if (dadosEmpresa?.valor) setEmpresa(e => ({ ...e, ...(dadosEmpresa.valor as object) }))
       if (func) setExemplo(func as FuncionarioDoc)
+      // Tipos da Documentação (se a migração ainda não rodou, a lista fica vazia e o campo some)
+      const { data: tipos } = await supabase.from('doc_tipos').select('id, nome, ativo').order('nome')
+      setTiposDoc((tipos ?? []) as { id: string; nome: string; ativo: boolean }[])
       if (novo) return
 
       const { data: m, error } = await supabase.from('doc_modelos').select('*').eq('id', id).single()
@@ -78,7 +82,7 @@ export default function ModeloDocumentoPage() {
       setForm({
         nome: modelo.nome, versao: modelo.versao, vigencia: modelo.vigencia ?? hojeLocal(),
         exige_assinatura: modelo.exige_assinatura, coletivo: modelo.coletivo, conteudo_html: modelo.conteudo_html,
-        campos_extras: modelo.campos_extras ?? [], arquivo_origem: modelo.arquivo_origem,
+        campos_extras: modelo.campos_extras ?? [], arquivo_origem: modelo.arquivo_origem, doc_tipo_id: modelo.doc_tipo_id ?? null,
       })
       const [{ data: vers }, { data: emit }] = await Promise.all([
         supabase.from('doc_modelos').select('*').eq('grupo_id', modelo.grupo_id).order('created_at', { ascending: false }),
@@ -158,6 +162,7 @@ export default function ModeloDocumentoPage() {
       exige_assinatura: form.exige_assinatura, coletivo: form.coletivo, conteudo_html: form.conteudo_html,
       campos_extras: form.campos_extras.map(c => ({ chave: c.chave.trim(), rotulo: c.rotulo.trim() || c.chave, padrao: c.padrao })),
       arquivo_origem: form.arquivo_origem,
+      ...(tiposDoc.length ? { doc_tipo_id: form.doc_tipo_id } : {}),
     }
     const autor = profile?.nome || profile?.email || null
 
@@ -276,6 +281,20 @@ export default function ModeloDocumentoPage() {
                   Coletivo (um documento só, com lista de recebimento)
                 </label>
               </div>
+              {tiposDoc.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-[#374151] mb-1.5">Gera o documento (Documentação)</label>
+                  <select className="field" disabled={somenteLeitura} value={form.doc_tipo_id ?? ''} onChange={e => set('doc_tipo_id', e.target.value || null)}>
+                    <option value="">Nenhum</option>
+                    {tiposDoc.filter(t => t.ativo || t.id === form.doc_tipo_id).map(t => <option key={t.id} value={t.id}>{t.nome}</option>)}
+                  </select>
+                  <p className="text-xs text-[#94A3B8] mt-1">
+                    {form.coletivo
+                      ? 'Documento coletivo: aparece como sugestão na turma de treinamento deste documento, mas não lança na pasta sozinho.'
+                      : 'Ao emitir, cada funcionário ganha este documento na pasta (aguardando assinatura até anexar a via assinada). Vale também para o que já foi emitido.'}
+                  </p>
+                </div>
+              )}
               {form.coletivo && !form.conteudo_html.includes('{{lista_recebimento}}') && (
                 <p className="text-xs text-[#B45309]">Documento coletivo: insira o campo “Lista de recebimento” onde a tabela deve aparecer. Sem ele, a lista sai no fim do documento.</p>
               )}

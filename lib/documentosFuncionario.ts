@@ -22,6 +22,7 @@ export interface DocModelo {
   conteudo_html: string
   campos_extras: CampoExtra[]
   arquivo_origem: string | null
+  doc_tipo_id?: string | null
   atual: boolean
   ativo: boolean
   criado_por_nome: string | null
@@ -148,7 +149,7 @@ export function preencher(html: string, valores: Record<string, string>, listaRe
   return saida.replace(RE_CAMPO, (_, chave: string) => {
     if (chave === CAMPO_LISTA_RECEBIMENTO) return listaRecebimento ?? ''
     const v = valores[chave]
-    return v ? escapar(v) : '<span class="campo-vazio">______________</span>'
+    return v ? escapar(v).replace(/\r?\n/g, '<br>') : '<span class="campo-vazio">______________</span>'
   })
 }
 

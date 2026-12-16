@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import * as XLSX from 'xlsx'
-import { Plus, Loader2, FolderCheck, SlidersHorizontal, Check, ChevronDown, ChevronRight, Search, Download, Users, Settings2 } from 'lucide-react'
+import { Plus, Loader2, FolderCheck, SlidersHorizontal, Check, ChevronDown, ChevronRight, Search, Download, Users, Settings2, GraduationCap } from 'lucide-react'
 import Topbar from '@/components/Topbar'
 import { useAccess } from '@/lib/useAccess'
 import { mensagemErro } from '@/lib/erros'
@@ -21,7 +21,7 @@ import {
 import ModalLancarDocumento from './ModalLancarDocumento'
 import { BadgeSituacao, CabecalhoTabela, ICONE_SITUACAO, LinhasDocumento, textoBadge } from './componentes'
 
-type Filtro = 'pendencia' | 'valido' | 'vence' | 'vencido' | 'faltando' | 'semAnexo' | 'todos'
+type Filtro = 'pendencia' | 'valido' | 'vence' | 'vencido' | 'faltando' | 'aguardando' | 'semAnexo' | 'todos'
 type Lancar = { tipoId?: string; funcionarioIds?: string[]; registro?: DocRegistro }
 
 const passaFiltro = (i: ItemDoc, f: Filtro) => {
@@ -145,7 +145,7 @@ export default function DocumentacaoPage() {
       .sort((a, b) => a.pior - b.pior || a.titulo.localeCompare(b.titulo))
   }, [dados, itens, tipos, grupo, filtro, busca])
 
-  const estaAberto = (g: { chave: string; pior: number }) => abertos ? abertos.has(g.chave) : g.pior < 4 || !!busca
+  const estaAberto = (g: { chave: string; pior: number }) => abertos ? abertos.has(g.chave) : g.pior < SITUACAO.valido.ordem || !!busca
   function alternarGrupo(g: { chave: string; pior: number }) {
     setAbertos(prev => {
       const base = prev ?? new Set(grupos.filter(x => estaAberto(x)).map(x => x.chave))
@@ -177,6 +177,7 @@ export default function DocumentacaoPage() {
     { f: 'vence', rotulo: 'Vencem em breve', valor: c.vence, cor: 'text-amber-600' },
     { f: 'vencido', rotulo: 'Vencidos', valor: c.vencido + c.desatualizado, cor: 'text-red-600' },
     { f: 'faltando', rotulo: 'Faltando', valor: c.faltando, cor: 'text-[#0F172A]' },
+    { f: 'aguardando', rotulo: 'Aguardando assinatura', valor: c.aguardando, cor: 'text-indigo-600' },
   ]
 
   const filtros: { f: Filtro; rotulo: string; n: number }[] = [
@@ -184,6 +185,7 @@ export default function DocumentacaoPage() {
     { f: 'vencido', rotulo: 'Vencidos', n: c.vencido + c.desatualizado },
     { f: 'vence', rotulo: 'Vencem em breve', n: c.vence },
     { f: 'faltando', rotulo: 'Faltando', n: c.faltando },
+    { f: 'aguardando', rotulo: 'Aguardando assinatura', n: c.aguardando },
     { f: 'semAnexo', rotulo: 'Sem anexo', n: c.semAnexo },
     { f: 'valido', rotulo: 'Válidos', n: c.valido },
     { f: 'todos', rotulo: 'Todos', n: itens.length },
@@ -198,11 +200,17 @@ export default function DocumentacaoPage() {
             <h1 className="font-syne text-xl md:text-2xl font-bold text-[#0F172A]">Documentação</h1>
             <p className="text-xs md:text-sm text-[#64748B] mt-0.5">Validade dos documentos de cada funcionário</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link href="/funcionarios/documentacao/tipos"
               className="flex items-center gap-2 text-sm px-3 py-2 rounded-xl border border-[#E2E8F0] text-[#64748B] hover:bg-[#F1F5F9] transition-colors font-medium whitespace-nowrap">
               <Settings2 size={15} /> Tipos de documento
             </Link>
+            {tipos.length > 0 && (
+              <Link href="/funcionarios/documentacao/turma"
+                className="flex items-center gap-2 text-sm px-3 py-2 rounded-xl border border-[#E2E8F0] text-[#64748B] hover:bg-[#F1F5F9] transition-colors font-medium whitespace-nowrap">
+                <GraduationCap size={15} /> Turma de treinamento
+              </Link>
+            )}
             {tipos.length > 0 && (
               <button onClick={() => setLancar({})} className="btn-primary text-sm whitespace-nowrap"><Plus size={15} /> Lançar documento</button>
             )}
@@ -225,7 +233,7 @@ export default function DocumentacaoPage() {
         ) : (
           <>
             {/* ── Painel ── */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-3">
               {cards.map(k => (
                 <button key={k.f} onClick={() => filtrarPorCard(k.f)} className="text-left rounded-xl bg-[#F1F5F9] hover:bg-[#E2E8F0] transition-colors px-4 py-3">
                   <p className="text-xs text-[#64748B]">{k.rotulo}</p>
@@ -287,7 +295,7 @@ export default function DocumentacaoPage() {
             <p className="text-[11px] text-[#94A3B8] mb-2">
               {editarExig
                 ? 'Clique numa célula para marcar ou desmarcar se o funcionário é obrigado a ter o documento. "todos" marca a linha ou a coluna inteira.'
-                : 'Verde válido · amarelo vence em breve · vermelho vencido · cinza faltando · vazio não obrigatório. Clique para ver o detalhe.'}
+                : 'Verde válido · amarelo vence em breve · vermelho vencido · roxo aguardando assinatura · cinza faltando · vazio não obrigatório. Clique para ver o detalhe.'}
             </p>
             <div className="card p-0 md:p-0 overflow-x-auto mb-8">
               <table className="text-xs w-full">
@@ -387,7 +395,7 @@ export default function DocumentacaoPage() {
                         {g.sub && <span className="text-xs text-[#94A3B8]">{g.sub}</span>}
                         <span className="ml-auto flex flex-wrap items-center gap-1.5">
                           <span className="text-xs text-[#64748B]">{g.emDia} de {g.todos.length} em dia</span>
-                          {(['vencido', 'desatualizado', 'faltando', 'vence'] as Situacao[]).filter(s => g.cont[s]).map(s => (
+                          {(['vencido', 'desatualizado', 'faltando', 'aguardando', 'vence'] as Situacao[]).filter(s => g.cont[s]).map(s => (
                             <span key={s} className={`text-[11px] px-2 py-0.5 rounded-full ${SITUACAO[s].cls}`}>{g.cont[s]} {SITUACAO[s].texto.toLowerCase()}</span>
                           ))}
                         </span>

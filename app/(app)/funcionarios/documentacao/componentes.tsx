@@ -3,15 +3,16 @@
 // Peças da documentação usadas na página geral e na ficha do funcionário.
 
 import { Fragment, useState } from 'react'
-import { Check, Clock, TriangleAlert, Minus, Eye, RefreshCw, History, Pencil, Paperclip } from 'lucide-react'
+import Link from 'next/link'
+import { Check, Clock, TriangleAlert, Minus, Eye, RefreshCw, History, Pencil, Paperclip, PenLine, Printer } from 'lucide-react'
 import { abrirArquivoPrivado } from '@/lib/documentosAssinados'
 import {
-  BUCKET_DOCUMENTACAO, SITUACAO, dataBR, textoDias, validadeDoRegistro,
+  BUCKET_DOCUMENTACAO, SITUACAO, arquivoDoRegistro, dataBR, textoDias, validadeDoRegistro,
   type DocRegistro, type ItemDoc, type Situacao,
 } from '@/lib/documentacao'
 
 export const ICONE_SITUACAO: Record<Situacao, typeof Check> = {
-  valido: Check, vence: Clock, vencido: TriangleAlert, desatualizado: TriangleAlert, faltando: Minus,
+  valido: Check, vence: Clock, vencido: TriangleAlert, desatualizado: TriangleAlert, faltando: Minus, aguardando: PenLine,
 }
 
 export function textoBadge(item: ItemDoc): string {
@@ -39,13 +40,19 @@ export function BarraPrazo({ item }: { item: ItemDoc }) {
   )
 }
 
-function arquivoDe(r: DocRegistro): string | null {
-  return r.arquivo_path ?? r.lote?.arquivo_path ?? null
-}
+const arquivoDe = arquivoDoRegistro
 
 function BotaoVer({ r }: { r: DocRegistro }) {
   const path = arquivoDe(r)
-  if (!path) return null
+  if (!path) {
+    // Gerado em Documentos RH sem via assinada: abre a impressão do documento
+    if (!r.emitido) return null
+    return (
+      <Link href={`/print/documento/${r.emitido.emissao_id}?doc=${r.emitido_id}`} target="_blank" className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#4F7CFF]" title="Imprimir documento" aria-label="Imprimir documento">
+        <Printer size={14} />
+      </Link>
+    )
+  }
   return (
     <button onClick={() => abrirArquivoPrivado(BUCKET_DOCUMENTACAO, path)} className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#4F7CFF]" title="Ver arquivo" aria-label="Ver arquivo">
       <Eye size={14} />
