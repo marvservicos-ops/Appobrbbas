@@ -8,7 +8,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, Loader2, Search, Users, FileText, Printer, GraduationCap, TriangleAlert, CheckCircle2, Award } from 'lucide-react'
+import { ArrowLeft, Loader2, Search, Users, FileText, Printer, GraduationCap, TriangleAlert, CheckCircle2, Award, Eye } from 'lucide-react'
 import Topbar from '@/components/Topbar'
 import { createClient } from '@/lib/supabase/client'
 import { useAccess } from '@/lib/useAccess'
@@ -374,7 +374,13 @@ function Turma() {
           </div>
         )}
 
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          {tipo?.cert_ativo && comCertificado && (
+            <a target="_blank" rel="noreferrer" className="btn-secondary"
+              href={`/print/certificado/exemplo?${new URLSearchParams({ tipo: tipo.id, data, local, carga, f: participantes.map(f => f.id).join(',') })}`}>
+              <Eye size={15} /> Pré-visualizar certificado{participantes.length > 1 ? `s (${participantes.length})` : ''}
+            </a>
+          )}
           <button onClick={gerar} disabled={gerando} className="btn-primary">
             {gerando && <Loader2 size={15} className="animate-spin" />}
             Gerar turma ({participantes.length})

@@ -4,6 +4,7 @@
 // participante, no visual do modelo do Canva (fundo, logo e assinatura em imagem).
 // ?registro=<id> imprime só o de um funcionário (reimpressão pela pasta dele).
 // /print/certificado/exemplo?tipo=<id> mostra um exemplo com nome fictício.
+// Prévia antes de gerar a turma (nada é salvo): exemplo?tipo=&data=&local=&carga=&f=<ids separados por vírgula>
 
 import { Suspense, useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
@@ -38,6 +39,8 @@ function CertificadoPrint() {
   const sp = useSearchParams()
   const registroId = sp.get('registro')
   const tipoExemplo = sp.get('tipo')
+  const previa = loteId === 'exemplo'
+  const qs = sp.toString()
   const [dados, setDados] = useState<Dados | null>(null)
   const [cfg, setCfg] = useState<ConfigCertificado | null>(null)
   const [assinatura, setAssinatura] = useState<string | null>(null)
@@ -54,9 +57,20 @@ function CertificadoPrint() {
           setAssinatura(data?.signedUrl ?? null)
         }
 
-        if (loteId === 'exemplo') {
-          const { data: tipo } = await sb.from('doc_tipos').select('*').eq('id', tipoExemplo ?? '').single()
-          if (tipo) setDados({ tipo: tipo as DocTipo, data: hojeLocal(), local: config.local, carga: tipo.cert_carga_horaria ?? '', nomes: [{ id: 'x', nome: 'NOME DO FUNCIONÁRIO' }] })
+        if (previa) {
+          const ids = (sp.get('f') ?? '').split(',').filter(Boolean)
+          const [{ data: tipo }, { data: fs }] = await Promise.all([
+            sb.from('doc_tipos').select('*').eq('id', tipoExemplo ?? '').single(),
+            ids.length ? sb.from('funcionarios').select('id, nome').in('id', ids) : Promise.resolve({ data: [] as { id: string; nome: string }[] }),
+          ])
+          const nomes = ((fs ?? []) as { id: string; nome: string }[]).sort((a, b) => a.nome.localeCompare(b.nome))
+          if (tipo) setDados({
+            tipo: tipo as DocTipo,
+            data: sp.get('data') || hojeLocal(),
+            local: sp.get('local') || config.local,
+            carga: sp.get('carga') || tipo.cert_carga_horaria || '',
+            nomes: nomes.length ? nomes : [{ id: 'x', nome: 'NOME DO FUNCIONÁRIO' }],
+          })
           return
         }
 
@@ -78,13 +92,14 @@ function CertificadoPrint() {
       }
     }
     load()
-  }, [loteId, registroId, tipoExemplo])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loteId, registroId, qs])
 
   useEffect(() => {
-    if (loading || !dados?.nomes.length || loteId === 'exemplo') return
+    if (loading || !dados?.nomes.length || previa) return
     const t = setTimeout(() => window.print(), 1200)
     return () => clearTimeout(t)
-  }, [loading, dados, loteId])
+  }, [loading, dados, previa])
 
   if (loading) return <PrintCarregando texto="Preparando certificados..." />
   if (!dados || !cfg || dados.nomes.length === 0) {
@@ -120,7 +135,7 @@ function CertificadoPrint() {
 
       <div className="no-print" style={{ position: 'fixed', top: 16, right: 16, zIndex: 100, display: 'flex', gap: 8, alignItems: 'center', fontFamily: 'Arial, sans-serif' }}>
         <span style={{ fontSize: 12, color: '#64748B', background: 'white', padding: '4px 8px', borderRadius: 6 }}>
-          {tipo.nome} · {dados.nomes.length} certificado{dados.nomes.length === 1 ? '' : 's'}{loteId === 'exemplo' ? ' (exemplo)' : ''}
+          {tipo.nome} · {dados.nomes.length} certificado{dados.nomes.length === 1 ? '' : 's'}{previa ? ' · PRÉVIA, nada foi gerado' : ''}
         </span>
         <button onClick={() => window.print()}
           style={{ background: '#4F7CFF', color: 'white', border: 'none', padding: '8px 16px', borderRadius: 8, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
