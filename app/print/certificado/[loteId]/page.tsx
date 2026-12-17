@@ -133,7 +133,9 @@ function CertificadoPrint() {
         @media print {
           body { background: white; }
           .no-print { display: none !important; }
-          html, body { width: 297mm; height: auto; overflow: visible; }
+          /* o CSS global dá ao body altura mínima de uma tela (100dvh); no app instalado (Safari)
+             isso vale a altura da janela e cria uma página em branco no fim */
+          html, body { width: 297mm; height: auto !important; min-height: 0 !important; overflow: visible !important; }
           /* um fio abaixo de 210mm evita a página em branco no fim por arredondamento */
           .cert { margin: 0; height: 209.5mm; }
         }
