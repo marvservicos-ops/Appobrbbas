@@ -109,6 +109,9 @@ function CertificadoPrint() {
   const { tipo } = dados
   const itens = (tipo.cert_conteudo ?? '').split('\n').map(s => s.trim()).filter(Boolean)
   const fonteLista = itens.length > 24 ? '8pt' : itens.length > 18 ? '9pt' : '10pt'
+  // Duas colunas montadas à mão: "columns" do CSS não é respeitado na impressão do Chrome
+  const metade = Math.ceil(itens.length / 2)
+  const colunas = [itens.slice(0, metade), itens.slice(metade)]
   const norma = tipo.cert_norma || tipo.nome
 
   return (
@@ -119,16 +122,20 @@ function CertificadoPrint() {
         * { box-sizing: border-box; }
         body { margin: 0; background: #E2E8F0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         .cert { position: relative; width: 297mm; height: 210mm; overflow: hidden; background: white; font-family: 'Noto Serif', Georgia, serif; color: #111; margin: 16px auto; }
-        .cert + .cert { break-before: page; page-break-before: always; }
+        .cert { break-after: page; page-break-after: always; }
+        .cert:last-child { break-after: auto; page-break-after: auto; }
         .abs { position: absolute; }
         .centro { left: 0; right: 0; text-align: center; }
         .espaco { letter-spacing: 0.18em; font-weight: 700; }
-        .lista { columns: 2; column-gap: 12mm; margin: 0; padding-left: 5mm; text-transform: uppercase; line-height: 1.5; }
-        .lista li { break-inside: avoid; }
+        .lista { display: flex; gap: 8mm; text-transform: uppercase; line-height: 1.55; }
+        .lista > div { flex: 1; }
+        .lista p { margin: 0; padding-left: 4mm; text-indent: -4mm; }
         @media print {
           body { background: white; }
           .no-print { display: none !important; }
-          .cert { margin: 0; }
+          html, body { width: 297mm; height: auto; overflow: visible; }
+          /* um fio abaixo de 210mm evita a página em branco no fim por arredondamento */
+          .cert { margin: 0; height: 209.5mm; }
         }
         @media screen { [data-pronto="certificado"] { padding-top: 56px; } }
       `}</style>
@@ -162,9 +169,11 @@ function CertificadoPrint() {
             {itens.length > 0 && (
               <>
                 <div className="abs centro espaco" style={{ top: '89mm', fontSize: '15pt' }}>CONTEÚDO PROGRAMÁTICO</div>
-                <ul className="abs lista" style={{ top: '100mm', left: '52mm', width: '195mm', fontSize: fonteLista }}>
-                  {itens.map((it, i) => <li key={i}>{it}</li>)}
-                </ul>
+                <div className="abs lista" style={{ top: '100mm', left: '52mm', width: '200mm', fontSize: fonteLista }}>
+                  {colunas.map((col, c) => (
+                    <div key={c}>{col.map((it, k) => <p key={k}>•&nbsp;&nbsp;{it}</p>)}</div>
+                  ))}
+                </div>
               </>
             )}
 
