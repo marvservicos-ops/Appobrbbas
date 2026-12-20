@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "MARV Gestão — Mechanical Engineering",
+  title: "MARV Gestão — Engenharia de Climatização",
   description: "Plataforma de gestão de obras para engenharia mecânica",
 };
 

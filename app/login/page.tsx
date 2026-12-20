@@ -264,7 +264,7 @@ export default function LoginPage() {
 
         </div>
         <p className="text-center text-xs text-[#CBD5E1] mt-6">
-          MARV Gestão © 2024 — Mechanical Engineering Platform
+          MARV Gestão © 2024 — Engenharia de Climatização
         </p>
       </div>
     </div>
