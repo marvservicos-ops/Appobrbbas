@@ -120,7 +120,7 @@ export default function LoginPage() {
 
   const logo = (
     <div className="flex flex-col items-center mb-8">
-      <img src="/marv-logo.png" alt="MARV Gestão" className="h-16 w-auto object-contain" />
+      <img src="/marv-logo-app.png" alt="MARV Gestão" className="h-16 w-auto object-contain" />
     </div>
   )
 
