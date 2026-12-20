@@ -1,0 +1,14 @@
+/* MARV — Engenharia de Climatização · paleta oficial (Conjunto B) */
+:root {
+  --marv-marinho: #0A1A2F;
+  --marv-aco: #2C5A8A;
+  --marv-sinal: #3C8DDB;   /* nunca em texto sobre branco (3,5:1) */
+  --marv-concreto: #D5DAE0;
+  --marv-grafite: #5A6573;
+  --marv-off: #F3F4F6;
+  --marv-atencao-fundo: #FCEBD5;  /* status "atenção" no app */
+  --marv-atencao-texto: #8A4B08;
+  --marv-fonte: "Archivo", system-ui, sans-serif;  /* Google Fonts, licença OFL */
+}
+/* Nome: Archivo largura 125, peso 650, espaçamento 0,06em */
+/* Números em tabelas: font-variant-numeric: tabular-nums; */
