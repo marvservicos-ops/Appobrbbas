@@ -236,9 +236,19 @@ class Fluxo {
   }
 }
 
-function alturaBloco(b: Bloco): number {
-  if (b.tipo === 'aceite') return alturaTexto(b.texto, LARG, 10) + 0.3 + 1.9
-  return 0.9
+// Quanto do primeiro bloco precisa caber junto com o título da seção
+function alturaBloco(b: Bloco, r: Recursos): number {
+  switch (b.tipo) {
+    case 'aceite': return alturaTexto(b.texto, LARG, 10) + 0.3 + 1.9
+    case 'foto-campos': {
+      const foto = b.foto ? r.fotos[b.foto] : undefined
+      return foto ? encaixar(foto, 2.7, 3).h + 0.35 : 0.4 * b.linhas.length + 0.2
+    }
+    case 'precos': return b.linhas.length <= 8 ? 0.4 * (b.linhas.length + 1) + 0.75 : 1.2
+    case 'faixa': return 0.7 + b.linhas.length * 0.22
+    case 'autoridade': return 1.4
+    default: return 0.9
+  }
 }
 
 function capa(pres: PptxGenJS, d: DocumentoProposta, r: Recursos) {
@@ -344,13 +354,13 @@ export function montarPptx(d: DocumentoProposta, r: Recursos): PptxGenJS {
   f.texto('Prezados Senhores,', { depois: 0.08 })
   if (d.abertura) f.texto(d.abertura, { depois: 0.16 })
   if (d.localidade) {
-    f.garantir(1.2)
+    f.garantir(alturaBloco(d.localidade, r) + 0.3)
     f.rotulo('Localidade · Local de prestação dos serviços', 0.08)
     f.bloco(d.localidade)
   }
 
   for (const s of d.secoes) {
-    f.tituloSecao(s.numero, s.titulo, s.blocos[0] ? Math.min(alturaBloco(s.blocos[0]), 2.6) : 0.5)
+    f.tituloSecao(s.numero, s.titulo, s.blocos[0] ? Math.min(alturaBloco(s.blocos[0], r), 4.2) : 0.5)
     for (const b of s.blocos) f.bloco(b)
   }
 

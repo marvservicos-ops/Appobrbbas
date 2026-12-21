@@ -58,6 +58,16 @@ function Assinatura({ img, altura, x, y }: { img: Imagem; altura: number; x: num
   return <Image src={dataUri(img)} style={{ position: 'absolute', left: x - w * PROTECAO_PRINCIPAL.x, top: y - altura * PROTECAO_PRINCIPAL.y, width: w, height: altura }} />
 }
 
+// Logo de cliente encaixado numa caixa fixa, sem crescer nem espremer o texto ao lado
+function LogoCaixa({ img, maxW, maxH }: { img: Imagem; maxW: number; maxH: number }) {
+  const t = encaixar(img, maxW, maxH)
+  return (
+    <View style={{ width: t.w, height: t.h, flexShrink: 0, flexGrow: 0 }}>
+      <Image src={dataUri(img)} style={{ width: t.w, height: t.h }} />
+    </View>
+  )
+}
+
 function RodapeFiscal({ cor }: { cor: string }) {
   return (
     <View>
@@ -89,7 +99,7 @@ function Capa({ d, r }: { d: DocumentoProposta; r: Recursos }) {
         </View>
         {logoCliente ? (
           <View style={{ width: 92, height: 56, backgroundColor: C.branco, borderRadius: 3, padding: 6, marginLeft: 16, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' }}>
-            <Image src={dataUri(logoCliente)} style={{ ...encaixar(logoCliente, 80, 44), objectFit: 'contain' }} />
+            <LogoCaixa img={logoCliente} maxW={80} maxH={44} />
           </View>
         ) : null}
       </View>
@@ -227,18 +237,24 @@ function BlocoPdf({ b, r }: { b: Bloco; r: Recursos }) {
           <View style={{ flexDirection: 'row', backgroundColor: C.marinho, paddingVertical: 6, paddingHorizontal: 8 }} wrap={false} minPresenceAhead={44}>
             {['Item', 'Descrição do fornecimento / serviço', 'Un.', 'Qtd.', 'Unitário', b.colunaValor].map((t, i) => <Text key={t} style={[s.th, { width: w[i], textAlign: al[i] }]}>{t}</Text>)}
           </View>
-          {b.linhas.map((l, i) => (
-            <View key={i} style={s.linhaTabela} wrap={false}>
-              {[l.item, l.descricao, l.unidade, l.quantidade, l.unitario, l.subtotal].map((v, j) => (
-                <Text key={j} style={{ width: w[j], textAlign: al[j], paddingRight: j === 1 ? 8 : 0, fontWeight: j === 5 ? 600 : 400 }}>{v}</Text>
-              ))}
-            </View>
-          ))}
-          <View style={{ flexDirection: 'row', backgroundColor: C.marinho, borderTopWidth: 2, borderTopColor: C.sinal, paddingVertical: 9, paddingHorizontal: 8 }} wrap={false}>
-            <Text style={{ flex: 1, fontSize: 8.5, fontWeight: 600, letterSpacing: 0.8, textTransform: 'uppercase', color: C.branco }}>{b.rotuloTotal}</Text>
-            <Text style={{ fontSize: 12, fontWeight: 700, color: C.branco }}>{b.total}</Text>
-          </View>
-          {b.nota ? <Text style={{ fontSize: 8, color: C.grafite, marginTop: 5 }}>{b.nota}</Text> : null}
+          {b.linhas.map((l, i) => {
+            const linha = (
+              <View key={i} style={s.linhaTabela} wrap={false}>
+                {[l.item, l.descricao, l.unidade, l.quantidade, l.unitario, l.subtotal].map((v, j) => (
+                  <Text key={j} style={{ width: w[j], textAlign: al[j], paddingRight: j === 1 ? 8 : 0, fontWeight: j === 5 ? 600 : 400 }}>{v}</Text>
+                ))}
+              </View>
+            )
+            if (i < b.linhas.length - 1) return linha
+            // a última linha nunca fica separada do total
+            return (
+              <View key={i} wrap={false}>
+                {linha}
+                <TotalPrecos b={b} />
+              </View>
+            )
+          })}
+          {b.linhas.length === 0 ? <TotalPrecos b={b} /> : null}
         </View>
       )
     }
@@ -259,6 +275,29 @@ function BlocoPdf({ b, r }: { b: Bloco; r: Recursos }) {
         </View>
       )
   }
+}
+
+function TotalPrecos({ b }: { b: Extract<Bloco, { tipo: 'precos' }> }) {
+  return (
+    <View>
+      <View style={{ flexDirection: 'row', backgroundColor: C.marinho, borderTopWidth: 2, borderTopColor: C.sinal, paddingVertical: 9, paddingHorizontal: 8 }}>
+        <Text style={{ flex: 1, fontSize: 8.5, fontWeight: 600, letterSpacing: 0.8, textTransform: 'uppercase', color: C.branco }}>{b.rotuloTotal}</Text>
+        <Text style={{ fontSize: 12, fontWeight: 700, color: C.branco }}>{b.total}</Text>
+      </View>
+      {b.nota ? <Text style={{ fontSize: 8, color: C.grafite, marginTop: 5 }}>{b.nota}</Text> : null}
+    </View>
+  )
+}
+
+// Blocos que não quebram bem: o título da seção vai junto com eles para a
+// página seguinte, em vez de ficar sozinho no pé da página.
+function juntarComTitulo(b?: Bloco): boolean {
+  if (!b) return false
+  if (b.tipo === 'aceite' || b.tipo === 'foto-campos' || b.tipo === 'faixa' || b.tipo === 'autoridade') return true
+  if (b.tipo === 'precos') return b.linhas.length <= 8
+  if (b.tipo === 'parque') return b.itens.length <= 8
+  if (b.tipo === 'campos') return b.linhas.length <= 4
+  return false
 }
 
 function TituloSecao({ numero, titulo }: { numero: string; titulo: string }) {
@@ -294,7 +333,7 @@ function Interior({ d, r }: { d: DocumentoProposta; r: Recursos }) {
           <Text style={s.rotulo}>{d.kicker} · Nº {d.numero}</Text>
           <Text style={{ fontSize: 17, fontWeight: 700, color: C.marinho, lineHeight: 1.25, marginTop: 4 }}>{d.titulo}</Text>
         </View>
-        {logoCliente ? <Image src={dataUri(logoCliente)} style={{ ...encaixar(logoCliente, 110, 48), objectFit: 'contain' }} /> : null}
+        {logoCliente ? <LogoCaixa img={logoCliente} maxW={110} maxH={48} /> : null}
       </View>
 
       <View style={{ flexDirection: 'row', marginTop: 18 }} wrap={false}>
@@ -317,7 +356,7 @@ function Interior({ d, r }: { d: DocumentoProposta; r: Recursos }) {
       {d.abertura ? <Text style={s.par}>{d.abertura}</Text> : null}
 
       {d.localidade ? (
-        <View style={{ marginTop: 8 }}>
+        <View style={{ marginTop: 8 }} wrap={false}>
           <Text style={[s.rotulo, { marginBottom: 6 }]}>Localidade · Local de prestação dos serviços</Text>
           <BlocoPdf b={d.localidade} r={r} />
         </View>
@@ -325,11 +364,14 @@ function Interior({ d, r }: { d: DocumentoProposta; r: Recursos }) {
 
       {d.secoes.map(sec => (
         <View key={sec.numero}>
-          {sec.blocos[0]?.tipo === 'aceite' ? (
-            <View wrap={false}>
-              <TituloSecao numero={sec.numero} titulo={sec.titulo} />
-              <BlocoPdf b={sec.blocos[0]} r={r} />
-            </View>
+          {juntarComTitulo(sec.blocos[0]) ? (
+            <>
+              <View wrap={false}>
+                <TituloSecao numero={sec.numero} titulo={sec.titulo} />
+                <BlocoPdf b={sec.blocos[0]} r={r} />
+              </View>
+              {sec.blocos.slice(1).map((b, i) => <BlocoPdf key={i} b={b} r={r} />)}
+            </>
           ) : (
             <>
               <TituloSecao numero={sec.numero} titulo={sec.titulo} />
