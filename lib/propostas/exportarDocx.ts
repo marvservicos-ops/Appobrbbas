@@ -125,6 +125,7 @@ function secaoCapa(d: DocumentoProposta, r: Recursos): ISectionOptions {
   ]
   if (d.cliente.contato) linhasCliente.push(par([run({ texto: `A/C: ${d.cliente.contato}${d.cliente.cargo ? ` · ${d.cliente.cargo}` : ''}`, cor: COR.concreto, tam: 9 })]))
   if (d.cliente.local) linhasCliente.push(par([run({ texto: `Unidade / Local: ${d.cliente.local}`, cor: COR.concreto, tam: 9 })]))
+  if (d.referencia) linhasCliente.push(par([run({ texto: d.referencia, cor: COR.concreto, tam: 9 })]))
   linhasCliente.push(par([run({ texto: `Proposta Nº ${d.numero}  ·  ${d.localData.replace(/\.$/, '')}`, cor: COR.concreto, tam: 9 })], { antes: 80 }))
 
   const colLogo = logoCliente ? 1800 : 0
@@ -227,6 +228,31 @@ function bloco(b: Bloco, r: Recursos): (Paragraph | Table)[] {
   switch (b.tipo) {
     case 'paragrafo':
       return [par(runs(b.texto, b.destaque ? { cor: COR.grafite, tam: 9 } : {}), { depois: 160, alinhar: AlignmentType.JUSTIFIED })]
+    case 'galeria': {
+      const fotos = b.fotos.map(f => ({ ...f, img: r.fotos[f.chave] })).filter(f => f.img) as { chave: string; legenda: string; img: Imagem }[]
+      if (!fotos.length) return []
+      const legenda = (t: string) => t ? [par([run({ texto: t, cor: COR.grafite, tam: 7.5 })], { antes: 60 })] : []
+      if (fotos.length === 1) {
+        const t = encaixar(fotos[0].img, LARG * 0.62 * PX_POR_DXA, 330)
+        return [new Paragraph({ children: [imagem(fotos[0].img, t.w, t.h)], keepNext: Boolean(fotos[0].legenda), spacing: { before: 60, after: 0 } }), ...legenda(fotos[0].legenda), par([], { depois: 120 })]
+      }
+      const GAP = 240, cw = (LARG - GAP) / 2
+      const linhas: TableRow[] = []
+      for (let i = 0; i < fotos.length; i += 2) {
+        const par2 = fotos.slice(i, i + 2)
+        linhas.push(new TableRow({
+          cantSplit: true,
+          children: [0, 1].map(j => {
+            const f = par2[j]
+            const conteudo = f
+              ? [par([imagem(f.img, ...Object.values(encaixar(f.img, cw * PX_POR_DXA - 4, 230)) as [number, number])], { alinhar: AlignmentType.CENTER }), ...legenda(f.legenda)]
+              : [par([])]
+            return celula(conteudo, { w: cw, margem: [0, j === 0 ? GAP / 2 : 0, 200, j === 1 ? GAP / 2 : 0] })
+          }),
+        }))
+      }
+      return [tabela([cw, cw], linhas), par([], { depois: 80 })]
+    }
     case 'subtitulo':
       return [new Paragraph({ children: [run({ texto: b.texto, cor: COR.marinho, tam: 10.5, negrito: true })], spacing: { before: 240, after: 120 }, keepNext: true })]
     case 'lista':
@@ -289,11 +315,35 @@ function bloco(b: Bloco, r: Recursos): (Paragraph | Table)[] {
       return [
         tabela(w, [
           new TableRow({ tableHeader: true, cantSplit: true, children: cab.map((t, i) => celula([par([run({ texto: t, cor: COR.branco, tam: 7.5, negrito: true, espaco: 14, maiusc: true })], { alinhar: al[i] })], { w: w[i], fundo: COR.marinho })) }),
-          ...b.linhas.map(l => new TableRow({
-            cantSplit: true,
-            children: [l.item, l.descricao, l.unidade, l.quantidade, l.unitario, l.subtotal].map((v, i) =>
-              celula([par([run({ texto: v, tam: 9.5, negrito: i === 5 })], { alinhar: al[i] })], { w: w[i], borda: bordas({ bottom: LINHA() }) })),
-          })),
+          ...b.linhas.map(l => l.tipo === 'grupo'
+            ? new TableRow({
+                cantSplit: true,
+                children: [new TableCell({
+                  columnSpan: 6,
+                  children: [new Paragraph({ children: [run({ texto: l.descricao, cor: COR.aco, tam: 8, negrito: true, espaco: 14, maiusc: true })], keepNext: true })],
+                  shading: { type: ShadingType.CLEAR, color: 'auto', fill: COR.offWhite },
+                  borders: bordas({ bottom: LINHA() }),
+                  margins: { top: 80, bottom: 80, left: 120, right: 120 },
+                })],
+              })
+            : l.tipo === 'subtotal'
+              ? new TableRow({
+                  cantSplit: true,
+                  children: [
+                    new TableCell({
+                      columnSpan: 5,
+                      children: [par([run({ texto: l.descricao, cor: COR.marinho, tam: 8.5, negrito: true })], { alinhar: AlignmentType.RIGHT })],
+                      borders: bordas({ bottom: LINHA(COR.grafite) }),
+                      margins: { top: 90, bottom: 90, left: 120, right: 120 },
+                    }),
+                    celula([par([run({ texto: l.subtotal, cor: COR.marinho, tam: 9.5, negrito: true })], { alinhar: AlignmentType.RIGHT })], { w: w[5], borda: bordas({ bottom: LINHA(COR.grafite) }) }),
+                  ],
+                })
+              : new TableRow({
+                  cantSplit: true,
+                  children: [l.item, l.descricao, l.unidade, l.quantidade, l.unitario, l.subtotal].map((v, i) =>
+                    celula([par([run({ texto: v, tam: 9.5, negrito: i === 5 })], { alinhar: al[i] })], { w: w[i], borda: bordas({ bottom: LINHA() }) })),
+                })),
           new TableRow({
             cantSplit: true,
             children: [
@@ -309,7 +359,8 @@ function bloco(b: Bloco, r: Recursos): (Paragraph | Table)[] {
             ],
           }),
         ]),
-        ...(b.nota ? [par([run({ texto: b.nota, cor: COR.grafite, tam: 8 })], { antes: 80 })] : []),
+        ...(b.extenso ? [par([run({ texto: b.extenso, tam: 8.5 })], { antes: 80 })] : []),
+        ...(b.nota ? [par([run({ texto: b.nota, cor: COR.grafite, tam: 8 })], { antes: b.extenso ? 40 : 80 })] : []),
       ]
     }
     case 'aceite': {
@@ -372,6 +423,7 @@ function secaoInterior(d: DocumentoProposta, r: Recursos, novaPagina: boolean): 
           par([run({ texto: d.localData, cor: COR.grafite, tam: 9 })], { depois: 200 }),
           rotulo(`${d.kicker} · Nº ${d.numero}`, 0, 60),
           par([run({ texto: d.titulo, cor: COR.marinho, tam: 16, negrito: true })], { linha: 276 }),
+          ...(d.referencia ? [par([run({ texto: d.referencia, cor: COR.grafite, tam: 9 })], { antes: 60 })] : []),
         ], { w: LARG - 2200, margem: [0, 0, 0, 0] }),
         celula([par([imagem(logoCliente, ...Object.values(encaixar(logoCliente, 140, 64)) as [number, number])], { alinhar: AlignmentType.RIGHT })], { w: 2200, margem: [0, 0, 0, 0] }),
       ] })])]
@@ -379,6 +431,7 @@ function secaoInterior(d: DocumentoProposta, r: Recursos, novaPagina: boolean): 
         par([run({ texto: d.localData, cor: COR.grafite, tam: 9 })], { depois: 200 }),
         rotulo(`${d.kicker} · Nº ${d.numero}`, 0, 60),
         par([run({ texto: d.titulo, cor: COR.marinho, tam: 16, negrito: true })], { linha: 276 }),
+          ...(d.referencia ? [par([run({ texto: d.referencia, cor: COR.grafite, tam: 9 })], { antes: 60 })] : []),
       ]
 
   const filhos: (Paragraph | Table)[] = [

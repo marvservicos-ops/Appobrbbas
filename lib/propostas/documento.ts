@@ -5,13 +5,17 @@
 import { MARCA, anosDeEmpresa } from './marca'
 import {
   type Proposta, type ItemParque, separarTitulo, calcularTotal, subtotal, moeda, qtd,
-  numeroCompleto, dataPorExtenso,
+  numeroCompleto, dataPorExtenso, valorPorExtenso, agruparItens,
 } from './modelo'
 
-export type ChaveFoto = 'local' | 'equipamento' | 'logoCliente'
+// 'local', 'logoCliente' e 'foto-0', 'foto-1'… (galeria)
+export type ChaveFoto = string
+export const chaveGaleria = (i: number) => `foto-${i}`
 
 export interface ItemLista { titulo?: string; texto: string }
 export interface LinhaCampo { rotulo: string; valor: string }
+// tipo 'grupo' = faixa de título do grupo; 'subtotal' = soma do grupo
+export interface LinhaPreco { tipo?: 'grupo' | 'subtotal'; item: string; descricao: string; unidade: string; quantidade: string; unitario: string; subtotal: string }
 
 export type Bloco =
   | { tipo: 'paragrafo'; texto: string; destaque?: boolean }
@@ -22,7 +26,8 @@ export type Bloco =
   | { tipo: 'autoridade'; linhas: { rotulo: string; titulo: string; texto: string }[] }
   | { tipo: 'faixa'; titulo: string; linhas: string[] }
   | { tipo: 'parque'; itens: ItemParque[] }
-  | { tipo: 'precos'; linhas: { item: string; descricao: string; unidade: string; quantidade: string; unitario: string; subtotal: string }[]; rotuloTotal: string; total: string; colunaValor: string; nota?: string }
+  | { tipo: 'galeria'; fotos: { chave: ChaveFoto; legenda: string }[] }
+  | { tipo: 'precos'; linhas: LinhaPreco[]; rotuloTotal: string; total: string; extenso?: string; colunaValor: string; nota?: string }
   | { tipo: 'aceite'; texto: string; marv: string[]; cliente: string[]; dataLinha: string }
 
 export interface Secao { numero: string; titulo: string; blocos: Bloco[] }
@@ -33,6 +38,7 @@ export interface DocumentoProposta {
   localData: string         // Rio de Janeiro, 21 de dezembro de 2026.
   kicker: string            // PROPOSTA TÉCNICA E COMERCIAL
   titulo: string            // assunto
+  referencia: string        // Tomada de preços · Contrato Jurídico 318922
   anos: number
   seloCapa: string          // DESDE 2000 · 26 ANOS DE ENGENHARIA · CREA-RJ · DESTAQUE ESG
   cliente: {
@@ -49,6 +55,24 @@ export interface DocumentoProposta {
 
 const limpo = (s?: string | null) => (s ?? '').trim()
 const itens = (l: string[]) => l.map(s => limpo(s)).filter(Boolean).map(separarTitulo)
+const MARCADOR = /^\s*[•▪\-*–]\s+/
+
+// Texto livre → parágrafos (linha em branco separa) e listas (linhas com "-" ou "•")
+export function blocosDeTexto(texto: string): Bloco[] {
+  const blocos: Bloco[] = []
+  let par: string[] = []
+  let lista: string[] = []
+  const fecharPar = () => { if (par.length) blocos.push({ tipo: 'paragrafo', texto: par.join('\n') }); par = [] }
+  const fecharLista = () => { if (lista.length) blocos.push({ tipo: 'lista', itens: lista.map(separarTitulo) }); lista = [] }
+  for (const bruta of (texto ?? '').split('\n')) {
+    const l = bruta.trimEnd()
+    if (!l.trim()) { fecharPar(); fecharLista(); continue }
+    if (MARCADOR.test(l)) { fecharPar(); lista.push(l.replace(MARCADOR, '').trim()) }
+    else { fecharLista(); par.push(l.trim()) }
+  }
+  fecharPar(); fecharLista()
+  return blocos
+}
 
 export function montarDocumento(p: Proposta, opcoes: { temFoto?: Partial<Record<ChaveFoto, boolean>> } = {}): DocumentoProposta {
   const temFoto = opcoes.temFoto ?? {}
@@ -107,6 +131,16 @@ export function montarDocumento(p: Proposta, opcoes: { temFoto?: Partial<Record<
     s.blocos.push({ tipo: 'lista', itens: consideracoes, numerada: s.numero })
   }
 
+  // Seções de texto livre (Descrição dos serviços, Serviços realizados, Referências de projeto…)
+  for (const sl of p.secoes_livres ?? []) {
+    const blocos = blocosDeTexto(sl.texto)
+    if (limpo(sl.titulo) && blocos.length) nova(limpo(sl.titulo), blocos)
+  }
+
+  // Galeria de fotos (equipamentos, plaquetas, local, antes/depois)
+  const fotosValidas = (p.fotos ?? []).map((f, i) => ({ chave: chaveGaleria(i), legenda: limpo(f.legenda) })).filter(f => temFoto[f.chave])
+  const galeria: Bloco | null = fotosValidas.length ? { tipo: 'galeria', fotos: fotosValidas } : null
+
   // 3. Conteúdo técnico
   if (contrato) {
     const blocos: Bloco[] = [
@@ -124,14 +158,14 @@ export function montarDocumento(p: Proposta, opcoes: { temFoto?: Partial<Record<
     if (escopo.length) bl.push({ tipo: 'lista', itens: escopo })
     if (limpo(p.sla_emergencial)) bl.push({ tipo: 'lista', itens: [{ titulo: 'Atendimento corretivo / emergencial (SLA)', texto: limpo(p.sla_emergencial) }] })
     if (bl.length) nova('Escopo Técnico da Manutenção (PMOC & SLA)', bl)
+    if (galeria) nova('Registro Fotográfico', [galeria])
   } else {
     const blocos: Bloco[] = []
     const linhasEq: LinhaCampo[] = []
     if (limpo(p.equipamento_existente_titulo)) linhasEq.push({ rotulo: 'Equipamento existente', valor: limpo(p.equipamento_existente_titulo) })
     if (limpo(p.diagnostico_tecnico)) linhasEq.push({ rotulo: 'Diagnóstico técnico', valor: limpo(p.diagnostico_tecnico) })
-    if (linhasEq.length || temFoto.equipamento) {
-      blocos.push({ tipo: 'foto-campos', foto: temFoto.equipamento ? 'equipamento' : null, legenda: 'Equipamento / plaqueta existente', linhas: linhasEq })
-    }
+    if (linhasEq.length) blocos.push({ tipo: 'campos', linhas: linhasEq })
+    if (galeria) blocos.push(galeria)
     const espec = limpo(p.especificacao_proposta)
     if (espec) {
       blocos.push({ tipo: 'subtitulo', texto: 'Dados técnicos do equipamento / material proposto' })
@@ -141,7 +175,8 @@ export function montarDocumento(p: Proposta, opcoes: { temFoto?: Partial<Record<
     if (p.tem_datasheet_anexo) {
       blocos.push({ tipo: 'paragrafo', texto: 'Demais informações técnicas constam na folha técnica (datasheet) do fabricante, enviada em anexo.', destaque: true })
     }
-    if (blocos.length) nova('Levantamento & Especificação Técnica Proposta', blocos)
+    const soFotos = blocos.length === 1 && galeria
+    if (blocos.length) nova(soFotos ? 'Registro Fotográfico' : linhasEq.length || espec ? 'Levantamento & Especificação Técnica' : 'Levantamento & Registro Fotográfico', blocos)
 
     const escopo = itens(p.escopo_incluso)
     if (escopo.length) nova('Escopo de Serviços & Materiais Inclusos', [{ tipo: 'lista', itens: escopo }])
@@ -151,22 +186,35 @@ export function montarDocumento(p: Proposta, opcoes: { temFoto?: Partial<Record<
   if (fora.length) nova('Fora de Escopo (Exclusões)', [{ tipo: 'lista', itens: fora }])
 
   // Investimento
-  const linhasPreco = p.itens_preco
-    .filter(i => limpo(i.descricao) || i.valor_unitario)
-    .map((i, idx) => ({
-      item: limpo(i.item) || String(idx + 1).padStart(2, '0'),
-      descricao: limpo(i.descricao),
-      unidade: limpo(i.unidade),
-      quantidade: qtd(i.quantidade),
-      unitario: moeda(i.valor_unitario),
-      subtotal: moeda(subtotal(i)),
-    }))
+  const validos = p.itens_preco.filter(i => limpo(i.descricao) || i.valor_unitario)
+  const grupos = agruparItens(validos)
+  const agrupado = grupos.some(g => g.grupo)
+  const linhasPreco: LinhaPreco[] = []
+  let n = 0
+  for (const g of grupos) {
+    if (agrupado) linhasPreco.push({ tipo: 'grupo', item: '', descricao: g.grupo || 'Outros itens', unidade: '', quantidade: '', unitario: '', subtotal: '' })
+    for (const i of g.itens) {
+      n++
+      linhasPreco.push({
+        item: limpo(i.item) || String(n).padStart(2, '0'),
+        descricao: limpo(i.descricao),
+        unidade: limpo(i.unidade),
+        quantidade: qtd(i.quantidade),
+        unitario: moeda(i.valor_unitario),
+        subtotal: moeda(subtotal(i)),
+      })
+    }
+    if (agrupado && grupos.length > 1) {
+      linhasPreco.push({ tipo: 'subtotal', item: '', descricao: `Subtotal — ${g.grupo || 'Outros itens'}`, unidade: '', quantidade: '', unitario: '', subtotal: moeda(calcularTotal(g.itens)) })
+    }
+  }
   nova(mensal ? 'Investimento Mensal' : 'Investimento', [{
     tipo: 'precos',
     linhas: linhasPreco,
     colunaValor: mensal ? 'Valor mensal' : 'Subtotal',
     rotuloTotal: mensal ? 'Investimento mensal total (impostos inclusos)' : 'Investimento total (impostos inclusos)',
     total: moeda(total) + (mensal ? ' / mês' : ''),
+    extenso: total > 0 ? `(${valorPorExtenso(total)}${mensal ? ' por mês' : ''})` : undefined,
     nota: MARCA.regimeTributario,
   }])
 
@@ -182,11 +230,16 @@ export function montarDocumento(p: Proposta, opcoes: { temFoto?: Partial<Record<
     add('Prazo de entrega (material)', p.prazo_entrega_material)
     add('Tempo de execução (serviço)', p.tempo_execucao_servico)
   }
-  if (p.validade_dias) add('Validade da proposta', `${String(p.validade_dias).padStart(2, '0')} dias corridos a partir da data de emissão.`)
+  if (limpo(p.validade_texto)) add('Validade da proposta', p.validade_texto)
+  else if (p.validade_dias) add('Validade da proposta', `${String(p.validade_dias).padStart(2, '0')} dias corridos a partir da data de emissão.`)
   add('Horário de execução', p.horario_execucao)
   add('Garantia', p.garantia)
   add('Contato técnico', [contatoTecnico, `Escritório: ${MARCA.telefones}`].filter(Boolean).join('\n'))
   nova(contrato ? 'Condições Comerciais, Vigência & Garantia' : 'Condições Comerciais, Prazos & Garantia', [{ tipo: 'campos', linhas: cond }])
+
+  // Declaração (ex.: proposta sujeita aos termos do contrato guarda-chuva)
+  const declaracao = limpo(p.declaracao).replace(/\{cliente\}/g, limpo(p.cliente_nome) || 'contratante')
+  if (declaracao) nova('Declaração', [{ tipo: 'paragrafo', texto: declaracao }])
 
   // Aceite
   const ano = (p.data_emissao || '').slice(0, 4) || String(new Date().getFullYear())
@@ -224,6 +277,7 @@ export function montarDocumento(p: Proposta, opcoes: { temFoto?: Partial<Record<
     localData: `${MARCA.cidade}, ${dataPorExtenso(p.data_emissao)}.`,
     kicker: contrato ? 'Proposta de Contrato' : 'Proposta Técnica e Comercial',
     titulo: limpo(p.assunto) || (contrato ? 'Manutenção Preventiva, PMOC & Operação HVAC' : 'Proposta de serviços'),
+    referencia: limpo(p.referencia_contratual),
     anos,
     seloCapa: `DESDE 2000 · ${anos} ANOS DE ENGENHARIA · CREA-RJ · DESTAQUE ESG`,
     cliente: {

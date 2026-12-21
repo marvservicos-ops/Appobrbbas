@@ -95,6 +95,7 @@ function Capa({ d, r }: { d: DocumentoProposta; r: Recursos }) {
           <Text style={{ fontSize: 16, fontWeight: 700, color: C.branco, marginBottom: 6 }}>{d.cliente.nome || 'Cliente'}</Text>
           {d.cliente.contato ? <Text style={{ fontSize: 9, color: C.concreto }}>A/C: {d.cliente.contato}{d.cliente.cargo ? ` · ${d.cliente.cargo}` : ''}</Text> : null}
           {d.cliente.local ? <Text style={{ fontSize: 9, color: C.concreto }}>Unidade / Local: {d.cliente.local}</Text> : null}
+          {d.referencia ? <Text style={{ fontSize: 9, color: C.concreto }}>{d.referencia}</Text> : null}
           <Text style={{ fontSize: 9, color: C.concreto, marginTop: 6 }}>Proposta Nº {d.numero}  ·  {d.localData.replace(/\.$/, '')}</Text>
         </View>
         {logoCliente ? (
@@ -145,12 +146,12 @@ function Campos({ linhas }: { linhas: LinhaCampo[] }) {
   )
 }
 
-function Lista({ itens, numerada }: { itens: ItemLista[]; numerada?: string }) {
+function Lista({ itens, numerada, inicio = 0 }: { itens: ItemLista[]; numerada?: string; inicio?: number }) {
   return (
     <View>
       {itens.map((it, i) => (
         <View key={i} style={s.itemLista} wrap={false}>
-          {numerada ? <Text style={s.numLista}>{numerada}.{i + 1}</Text> : <View style={s.marcador} />}
+          {numerada ? <Text style={s.numLista}>{numerada}.{inicio + i + 1}</Text> : <View style={s.marcador} />}
           <Text style={{ flex: 1 }}>
             {it.titulo ? <Text style={{ fontWeight: 600, color: C.marinho }}>{it.titulo}: </Text> : null}
             {it.texto}
@@ -161,10 +162,49 @@ function Lista({ itens, numerada }: { itens: ItemLista[]; numerada?: string }) {
   )
 }
 
+// Galeria em linhas de 2 fotos (1 foto sozinha sai maior). Cada linha é
+// indivisível; o título da seção acompanha a primeira linha.
+function linhasGaleria(b: Extract<Bloco, { tipo: 'galeria' }>, r: Recursos): React.ReactElement[] {
+  const fotos = b.fotos.map(f => ({ ...f, img: r.fotos[f.chave] })).filter(f => f.img) as { chave: string; legenda: string; img: Imagem }[]
+  if (fotos.length === 1) {
+    const f = fotos[0]
+    const t = encaixar(f.img, LARG * 0.62, 250)
+    return [(
+      <View key="g0" style={{ marginBottom: 10 }} wrap={false}>
+        <Image src={dataUri(f.img)} style={{ width: t.w, height: t.h }} />
+        {f.legenda ? <Text style={{ fontSize: 7.5, color: C.grafite, marginTop: 4 }}>{f.legenda}</Text> : null}
+      </View>
+    )]
+  }
+  const GAP = 14
+  const cw = (LARG - GAP) / 2
+  const linhas: React.ReactElement[] = []
+  for (let i = 0; i < fotos.length; i += 2) {
+    const par = fotos.slice(i, i + 2)
+    const tams = par.map(f => encaixar(f.img, cw, 175))
+    const h = Math.max(...tams.map(t => t.h))
+    linhas.push(
+      <View key={`g${i}`} style={{ flexDirection: 'row', marginBottom: 10 }} wrap={false}>
+        {par.map((f, j) => (
+          <View key={f.chave} style={{ width: cw, marginLeft: j ? GAP : 0 }}>
+            <View style={{ width: cw, height: h, backgroundColor: C.offWhite, alignItems: 'center', justifyContent: 'center' }}>
+              <Image src={dataUri(f.img)} style={{ width: tams[j].w, height: tams[j].h }} />
+            </View>
+            {f.legenda ? <Text style={{ fontSize: 7.5, color: C.grafite, marginTop: 4 }}>{f.legenda}</Text> : null}
+          </View>
+        ))}
+      </View>
+    )
+  }
+  return linhas
+}
+
 function BlocoPdf({ b, r }: { b: Bloco; r: Recursos }) {
   switch (b.tipo) {
     case 'paragrafo':
       return <Text style={[s.par, b.destaque ? { color: C.grafite, fontSize: 9 } : {}]}>{b.texto}</Text>
+    case 'galeria':
+      return <View>{linhasGaleria(b, r)}</View>
     case 'subtitulo':
       return <Text style={s.sub} minPresenceAhead={40}>{b.texto}</Text>
     case 'lista':
@@ -238,7 +278,16 @@ function BlocoPdf({ b, r }: { b: Bloco; r: Recursos }) {
             {['Item', 'Descrição do fornecimento / serviço', 'Un.', 'Qtd.', 'Unitário', b.colunaValor].map((t, i) => <Text key={t} style={[s.th, { width: w[i], textAlign: al[i] }]}>{t}</Text>)}
           </View>
           {b.linhas.map((l, i) => {
-            const linha = (
+            const linha = l.tipo === 'grupo' ? (
+              <View key={i} style={[s.linhaTabela, { backgroundColor: C.offWhite, paddingVertical: 5 }]} wrap={false} minPresenceAhead={30}>
+                <Text style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', color: C.aco }}>{l.descricao}</Text>
+              </View>
+            ) : l.tipo === 'subtotal' ? (
+              <View key={i} style={[s.linhaTabela, { borderBottomColor: C.grafite }]} wrap={false}>
+                <Text style={{ flex: 1, textAlign: 'right', paddingRight: 10, fontSize: 8.5, fontWeight: 600, color: C.marinho }}>{l.descricao}</Text>
+                <Text style={{ width: w[5], textAlign: 'right', fontWeight: 700, color: C.marinho }}>{l.subtotal}</Text>
+              </View>
+            ) : (
               <View key={i} style={s.linhaTabela} wrap={false}>
                 {[l.item, l.descricao, l.unidade, l.quantidade, l.unitario, l.subtotal].map((v, j) => (
                   <Text key={j} style={{ width: w[j], textAlign: al[j], paddingRight: j === 1 ? 8 : 0, fontWeight: j === 5 ? 600 : 400 }}>{v}</Text>
@@ -284,6 +333,7 @@ function TotalPrecos({ b }: { b: Extract<Bloco, { tipo: 'precos' }> }) {
         <Text style={{ flex: 1, fontSize: 8.5, fontWeight: 600, letterSpacing: 0.8, textTransform: 'uppercase', color: C.branco }}>{b.rotuloTotal}</Text>
         <Text style={{ fontSize: 12, fontWeight: 700, color: C.branco }}>{b.total}</Text>
       </View>
+      {b.extenso ? <Text style={{ fontSize: 8.5, color: C.tinta, marginTop: 5 }}>{b.extenso}</Text> : null}
       {b.nota ? <Text style={{ fontSize: 8, color: C.grafite, marginTop: 5 }}>{b.nota}</Text> : null}
     </View>
   )
@@ -294,6 +344,8 @@ function TotalPrecos({ b }: { b: Extract<Bloco, { tipo: 'precos' }> }) {
 function juntarComTitulo(b?: Bloco): boolean {
   if (!b) return false
   if (b.tipo === 'aceite' || b.tipo === 'foto-campos' || b.tipo === 'faixa' || b.tipo === 'autoridade') return true
+  if (b.tipo === 'galeria') return false // tratado à parte (por linhas)
+  if (b.tipo === 'paragrafo') return b.texto.length <= 700
   if (b.tipo === 'precos') return b.linhas.length <= 8
   if (b.tipo === 'parque') return b.itens.length <= 8
   if (b.tipo === 'campos') return b.linhas.length <= 4
@@ -332,6 +384,7 @@ function Interior({ d, r }: { d: DocumentoProposta; r: Recursos }) {
           <Text style={{ fontSize: 9, color: C.grafite, marginBottom: 10 }}>{d.localData}</Text>
           <Text style={s.rotulo}>{d.kicker} · Nº {d.numero}</Text>
           <Text style={{ fontSize: 17, fontWeight: 700, color: C.marinho, lineHeight: 1.25, marginTop: 4 }}>{d.titulo}</Text>
+          {d.referencia ? <Text style={{ fontSize: 9, fontWeight: 500, color: C.grafite, marginTop: 4 }}>{d.referencia}</Text> : null}
         </View>
         {logoCliente ? <LogoCaixa img={logoCliente} maxW={110} maxH={48} /> : null}
       </View>
@@ -362,7 +415,35 @@ function Interior({ d, r }: { d: DocumentoProposta; r: Recursos }) {
         </View>
       ) : null}
 
-      {d.secoes.map(sec => (
+      {d.secoes.map(sec => {
+        const b0 = sec.blocos[0]
+        // Lista: o primeiro item vai junto com o título (título nunca fica sozinho no pé da página)
+        if (b0?.tipo === 'lista' && b0.itens.length) {
+          return (
+            <View key={sec.numero}>
+              <View wrap={false}>
+                <TituloSecao numero={sec.numero} titulo={sec.titulo} />
+                <Lista itens={b0.itens.slice(0, 1)} numerada={b0.numerada} />
+              </View>
+              {b0.itens.length > 1 ? <Lista itens={b0.itens.slice(1)} numerada={b0.numerada} inicio={1} /> : null}
+              {sec.blocos.slice(1).map((b, i) => <BlocoPdf key={i} b={b} r={r} />)}
+            </View>
+          )
+        }
+        if (b0?.tipo === 'galeria') {
+          const linhas = linhasGaleria(b0, r)
+          return (
+            <View key={sec.numero}>
+              <View wrap={false}>
+                <TituloSecao numero={sec.numero} titulo={sec.titulo} />
+                {linhas[0]}
+              </View>
+              {linhas.slice(1)}
+              {sec.blocos.slice(1).map((b, i) => <BlocoPdf key={i} b={b} r={r} />)}
+            </View>
+          )
+        }
+        return (
         <View key={sec.numero}>
           {juntarComTitulo(sec.blocos[0]) ? (
             <>
@@ -379,7 +460,8 @@ function Interior({ d, r }: { d: DocumentoProposta; r: Recursos }) {
             </>
           )}
         </View>
-      ))}
+        )
+      })}
 
     </Page>
   )

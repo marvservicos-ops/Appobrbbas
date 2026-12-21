@@ -15,7 +15,7 @@ export type RecursosMarca = Record<ChaveMarca, Imagem>
 
 export interface Recursos {
   marca: RecursosMarca
-  fotos: Partial<Record<ChaveFoto, Imagem>>
+  fotos: Record<ChaveFoto, Imagem | undefined>
   // URLs (navegador) ou caminhos absolutos (Node) dos .woff da Archivo, para o PDF
   fontes: { src: string; peso: number }[]
 }

@@ -7,7 +7,7 @@
 import { createClient } from '@/lib/supabase/client'
 import { ARQUIVOS_MARCA, FONTES_PDF } from './marca'
 import { normalizarProposta, type Proposta } from './modelo'
-import { montarDocumento, nomeArquivoProposta, type ChaveFoto } from './documento'
+import { montarDocumento, nomeArquivoProposta, chaveGaleria, type ChaveFoto } from './documento'
 import type { Imagem, Recursos, RecursosMarca, ChaveMarca } from './recursos'
 
 export type Formato = 'pdf' | 'docx' | 'pptx'
@@ -64,8 +64,12 @@ export async function baixarAnexo(path: string): Promise<Blob | null> {
 }
 
 async function carregarFotos(p: Proposta) {
-  const mapa: [ChaveFoto, string | null][] = [['local', p.foto_local_url], ['equipamento', p.foto_equipamento_url], ['logoCliente', p.cliente_logo_url]]
-  const fotos: Partial<Record<ChaveFoto, Imagem>> = {}
+  const mapa: [ChaveFoto, string | null][] = [
+    ['local', p.foto_local_url],
+    ['logoCliente', p.cliente_logo_url],
+    ...p.fotos.map((f, i) => [chaveGaleria(i), f.url] as [ChaveFoto, string]),
+  ]
+  const fotos: Record<ChaveFoto, Imagem> = {}
   await Promise.all(mapa.map(async ([k, path]) => {
     if (!path) return
     const blob = await baixarAnexo(path)
@@ -89,7 +93,7 @@ export async function gerarArquivo(p: Proposta, formato: Formato): Promise<{ blo
     fotos,
     fontes: FONTES_PDF.map(f => ({ src: new URL(f.arquivo, window.location.origin).toString(), peso: f.peso })),
   }
-  const doc = montarDocumento(p, { temFoto: { local: Boolean(fotos.local), equipamento: Boolean(fotos.equipamento), logoCliente: Boolean(fotos.logoCliente) } })
+  const doc = montarDocumento(p, { temFoto: Object.fromEntries(Object.keys(fotos).map(k => [k, true])) })
   let blob: Blob
   if (formato === 'pdf') blob = await (await import('./exportarPdf')).gerarPdf(doc, recursos)
   else if (formato === 'docx') blob = await (await import('./exportarDocx')).gerarDocx(doc, recursos)

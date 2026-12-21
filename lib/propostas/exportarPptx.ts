@@ -103,7 +103,7 @@ class Fluxo {
   }
 
   // Tabela paginada: repete o cabeçalho quando quebra de slide
-  tabela(colW: number[], cab: string[] | null, linhas: { celulas: string[]; negrito?: boolean[]; cores?: string[] }[], o: { alinhar?: string[]; x?: number; bordaTopo?: boolean; tam?: number; tams?: number[] } = {}) {
+  tabela(colW: number[], cab: string[] | null, linhas: { celulas: string[]; negrito?: boolean[]; cores?: string[]; fundo?: string; tamLinha?: number }[], o: { alinhar?: string[]; x?: number; bordaTopo?: boolean; tam?: number; tams?: number[] } = {}) {
     const x = o.x ?? MX
     const tam = o.tam ?? 9.5
     const pad = 0.08
@@ -121,13 +121,13 @@ class Fluxo {
     this.garantir(hCab + primeira)
     desenharCab()
     linhas.forEach((l, idx) => {
-      const h = alturaLinha(l.celulas, tam)
+      const h = alturaLinha(l.celulas, l.tamLinha ?? tam)
       if (this.y + h > LIMITE) { this.novaPagina(); desenharCab() }
       const borda = { type: 'solid' as const, color: COR.concreto, pt: 0.5 }
       const nenhuma = { type: 'none' as const }
       this.slide.addTable([l.celulas.map((c, i) => ({
         text: c,
-        options: { bold: l.negrito?.[i], color: l.cores?.[i] ?? COR.tinta, fontSize: o.tams?.[i] ?? tam, charSpacing: o.tams?.[i] && o.tams[i] < 9 ? 0.6 : undefined, align: (o.alinhar?.[i] ?? 'left') as any, border: [o.bordaTopo && idx === 0 ? borda : nenhuma, nenhuma, borda, nenhuma] as any },
+        options: { bold: l.negrito?.[i], color: l.cores?.[i] ?? COR.tinta, fontSize: l.tamLinha ?? o.tams?.[i] ?? tam, fill: l.fundo ? { color: l.fundo } : undefined, charSpacing: o.tams?.[i] && o.tams[i] < 9 ? 0.6 : undefined, align: (o.alinhar?.[i] ?? 'left') as any, border: [o.bordaTopo && idx === 0 ? borda : nenhuma, nenhuma, borda, nenhuma] as any },
       }))], { x, y: this.y, w: colW.reduce((a, b) => a + b, 0), colW, rowH: [h], fontFace: FONTE, margin: pad * 72, valign: 'top' })
       this.y += h
     })
@@ -142,6 +142,34 @@ class Fluxo {
     switch (b.tipo) {
       case 'paragrafo':
         return this.texto(b.texto, { tam: b.destaque ? 9 : 10, cor: b.destaque ? COR.grafite : COR.tinta, depois: 0.12 })
+      case 'galeria': {
+        const fotos = b.fotos.map(f => ({ ...f, img: this.r.fotos[f.chave] })).filter(f => f.img) as { chave: string; legenda: string; img: Imagem }[]
+        if (fotos.length === 1) {
+          const f = fotos[0]
+          const t = encaixar(f.img, LARG * 0.62, 3.5)
+          this.garantir(t.h + 0.3)
+          this.slide.addImage({ data: dataUri(f.img), x: MX, y: this.y, w: t.w, h: t.h })
+          if (f.legenda) this.slide.addText(f.legenda, txt({ x: MX, y: this.y + t.h + 0.05, w: LARG, h: 0.18, fontSize: 7.5, color: COR.grafite }))
+          this.y += t.h + (f.legenda ? 0.3 : 0.1)
+          return this.espaco(0.1)
+        }
+        const gap = 0.2, cw = (LARG - gap) / 2
+        for (let i = 0; i < fotos.length; i += 2) {
+          const par = fotos.slice(i, i + 2)
+          const tams = par.map(f => encaixar(f.img, cw, 2.45))
+          const h = Math.max(...tams.map(t => t.h))
+          const temLegenda = par.some(f => f.legenda)
+          this.garantir(h + (temLegenda ? 0.3 : 0.1))
+          par.forEach((f, j) => {
+            const x = MX + j * (cw + gap)
+            this.slide.addShape('rect', { x, y: this.y, w: cw, h, fill: { color: COR.offWhite }, line: { color: COR.offWhite, width: 0 } })
+            this.slide.addImage({ data: dataUri(f.img), x: x + (cw - tams[j].w) / 2, y: this.y + (h - tams[j].h) / 2, w: tams[j].w, h: tams[j].h })
+            if (f.legenda) this.slide.addText(f.legenda, txt({ x, y: this.y + h + 0.05, w: cw, h: 0.18, fontSize: 7.5, color: COR.grafite }))
+          })
+          this.y += h + (temLegenda ? 0.32 : 0.14)
+        }
+        return this.espaco(0.04)
+      }
       case 'subtitulo':
         this.garantir(0.7)
         this.espaco(0.1)
@@ -204,7 +232,11 @@ class Fluxo {
         const w = [0.08, 0.44, 0.08, 0.09, 0.15, 0.16].map(f => f * LARG)
         const al = ['left', 'left', 'center', 'center', 'right', 'right']
         this.tabela(w, ['Item', 'Descrição do fornecimento / serviço', 'Un.', 'Qtd.', 'Unitário', b.colunaValor],
-          b.linhas.map(l => ({ celulas: [l.item, l.descricao, l.unidade, l.quantidade, l.unitario, l.subtotal], negrito: [false, false, false, false, false, true] })),
+          b.linhas.map(l => l.tipo === 'grupo'
+            ? { celulas: ['', l.descricao.toUpperCase(), '', '', '', ''], negrito: [false, true], cores: [COR.aco, COR.aco], fundo: COR.offWhite, tamLinha: 8 }
+            : l.tipo === 'subtotal'
+              ? { celulas: ['', l.descricao, '', '', '', l.subtotal], negrito: [false, true, false, false, false, true], cores: [COR.marinho, COR.marinho, COR.marinho, COR.marinho, COR.marinho, COR.marinho] }
+              : { celulas: [l.item, l.descricao, l.unidade, l.quantidade, l.unitario, l.subtotal], negrito: [false, false, false, false, false, true] }),
           { alinhar: al })
         const hTotal = 0.42
         this.garantir(hTotal + 0.3)
@@ -213,6 +245,7 @@ class Fluxo {
         this.slide.addText(b.rotuloTotal.toUpperCase(), txt({ x: MX + 0.1, y: this.y, w: LARG * 0.6, h: hTotal, fontSize: 8.5, bold: true, color: COR.branco, valign: 'middle', charSpacing: 0.8 }))
         this.slide.addText(b.total, txt({ x: MX + LARG * 0.5, y: this.y, w: LARG * 0.5 - 0.1, h: hTotal, fontSize: 12, bold: true, color: COR.branco, align: 'right', valign: 'middle' }))
         this.y += hTotal + 0.06
+        if (b.extenso) this.texto(b.extenso, { tam: 8.5, depois: 0.04 })
         if (b.nota) this.texto(b.nota, { tam: 8, cor: COR.grafite })
         return
       }
@@ -221,15 +254,22 @@ class Fluxo {
         this.texto(b.texto, { depois: 0.3 })
         this.garantir(1.9)
         const y0 = this.y
-        const coluna = (x: number, titulo: string, extra: string, linhas: string[]) => {
+        const coluna = (x: number, titulo: string, extra: string, linhas: string[]): number => {
           this.slide.addText(titulo, txt({ x, y: y0, w: metade - 0.25, h: 0.2, bold: true, color: COR.marinho }))
           if (extra) this.slide.addText(extra, txt({ x, y: y0 + 0.24, w: metade - 0.25, h: 0.2, fontSize: 9, color: COR.grafite }))
           this.slide.addShape('line', { x, y: y0 + 0.95, w: metade - 0.25, h: 0, line: { color: COR.tinta, width: 0.75 } })
-          linhas.forEach((l, j) => this.slide.addText(l, txt({ x, y: y0 + 1.03 + j * 0.2, w: metade - 0.25, h: 0.2, fontSize: j === 0 ? 10 : 9, bold: j === 0, color: j === 0 ? COR.tinta : COR.grafite })))
+          // linhas longas (nome do cliente) quebram: empilha pela altura real de cada uma
+          let yl = y0 + 1.03
+          linhas.forEach((l, j) => {
+            const tam = j === 0 ? 10 : 9
+            const h = Math.max(0.2, alturaTexto(l, metade - 0.25, tam, j === 0) + 0.03)
+            this.slide.addText(l, txt({ x, y: yl, w: metade - 0.25, h, fontSize: tam, bold: j === 0, color: j === 0 ? COR.tinta : COR.grafite }))
+            yl += h
+          })
+          return yl
         }
-        coluna(MX, 'Atenciosamente,', '', b.marv)
-        coluna(MX + metade + 0.25, 'De acordo:', b.dataLinha, b.cliente)
-        this.y = y0 + 1.03 + 3 * 0.2 + 0.2
+        const fim = Math.max(coluna(MX, 'Atenciosamente,', '', b.marv), coluna(MX + metade + 0.25, 'De acordo:', b.dataLinha, b.cliente))
+        this.y = fim + 0.2
         return
       }
     }
@@ -244,8 +284,14 @@ function alturaBloco(b: Bloco, r: Recursos): number {
       const foto = b.foto ? r.fotos[b.foto] : undefined
       return foto ? encaixar(foto, 2.7, 3).h + 0.35 : 0.4 * b.linhas.length + 0.2
     }
+    case 'galeria': {
+      const fotos = b.fotos.map(f => r.fotos[f.chave]).filter(Boolean) as Imagem[]
+      if (fotos.length === 1) return encaixar(fotos[0], LARG * 0.62, 3.5).h + 0.35
+      return Math.max(0.5, ...fotos.slice(0, 2).map(img => encaixar(img, (LARG - 0.2) / 2, 2.45).h)) + 0.35
+    }
     case 'precos': return b.linhas.length <= 8 ? 0.4 * (b.linhas.length + 1) + 0.75 : 1.2
     case 'faixa': return 0.7 + b.linhas.length * 0.22
+    case 'paragrafo': return b.texto.length <= 700 ? alturaTexto(b.texto, LARG, 10) + 0.2 : 0.9
     case 'autoridade': return 1.4
     default: return 0.9
   }
@@ -268,6 +314,7 @@ function capa(pres: PptxGenJS, d: DocumentoProposta, r: Recursos) {
   const linhas: string[] = []
   if (d.cliente.contato) linhas.push(`A/C: ${d.cliente.contato}${d.cliente.cargo ? ` · ${d.cliente.cargo}` : ''}`)
   if (d.cliente.local) linhas.push(`Unidade / Local: ${d.cliente.local}`)
+  if (d.referencia) linhas.push(d.referencia)
   const wTexto = LARG - 0.6 - (logoCliente ? 1.5 : 0)
   const hLinhas = linhas.reduce((t, l) => t + alturaTexto(l, wTexto, 9), 0)
   const hCaixa = 1.15 + hLinhas
@@ -329,7 +376,8 @@ export function montarPptx(d: DocumentoProposta, r: Recursos): PptxGenJS {
   }
   f.texto(d.localData, { tam: 9, cor: COR.grafite, depois: 0.16, w: wTopo })
   f.texto(`${d.kicker} · Nº ${d.numero}`, { tam: 7.5, cor: COR.aco, negrito: true, maiusc: true, espacoLetra: 1.2, depois: 0.04, w: wTopo })
-  f.texto(d.titulo, { tam: 17, negrito: true, cor: COR.marinho, depois: 0.22, w: wTopo })
+  f.texto(d.titulo, { tam: 17, negrito: true, cor: COR.marinho, depois: d.referencia ? 0.04 : 0.22, w: wTopo })
+  if (d.referencia) f.texto(d.referencia, { tam: 9, cor: COR.grafite, depois: 0.22, w: wTopo })
 
   const metade = LARG / 2
   const destinatario = d.destinatario.length ? d.destinatario : ['—']
