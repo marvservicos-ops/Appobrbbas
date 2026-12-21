@@ -7,9 +7,12 @@ import { Building2, ChevronDown, ChevronRight, Copy, FileDown, FileText, GitBran
 import { createClient } from '@/lib/supabase/client'
 import { mensagemErro } from '@/lib/erros'
 import { formatarData, mesLocal } from '@/lib/datas'
-import { MODELOS, ORDEM_MODELOS, STATUS_LABEL, TIPO_LABEL, moeda, revisaoLabel, type ModeloProposta, type StatusProposta, type TipoProposta } from '@/lib/propostas/modelo'
+import { MODELOS, ORDEM_MODELOS, STATUS_LABEL, moeda, revisaoLabel, type ModeloProposta, type StatusProposta, type TipoProposta } from '@/lib/propostas/modelo'
 import { criarRevisao, duplicarProposta } from '@/lib/propostas/acoes'
 import { exportarProposta, type Formato } from '@/lib/propostas/exportar'
+
+const modeloDe = (l: { modelo?: ModeloProposta | null; tipo: TipoProposta }): ModeloProposta =>
+  l.modelo && MODELOS[l.modelo] ? l.modelo : l.tipo === 'contrato_manutencao' ? 'pmoc' : 'servico'
 
 type Linha = {
   id: string; numero: string; revisao: number; data_emissao: string; tipo: TipoProposta; status: StatusProposta
@@ -96,7 +99,7 @@ export default function PropostasPage() {
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
   const [busca, setBusca] = useState('')
-  const [tipo, setTipo] = useState<'' | TipoProposta>('')
+  const [tipo, setTipo] = useState<'' | ModeloProposta>('')
   const [status, setStatus] = useState<'' | StatusProposta>('')
   const [filtroCliente, setFiltroCliente] = useState('')
   const [filtroGestor, setFiltroGestor] = useState('')
@@ -175,7 +178,7 @@ export default function PropostasPage() {
   const filtradas = useMemo(() => {
     const q = chaveTexto(busca)
     return (todasRevisoes ? linhas : vigentes)
-      .filter(l => !tipo || l.tipo === tipo)
+      .filter(l => !tipo || modeloDe(l) === tipo)
       .filter(l => !status || l.status === status)
       .filter(l => !filtroCliente || clienteDe(l).chave === filtroCliente)
       .filter(l => !filtroGestor || gestorDe(l).chave === filtroGestor)
@@ -288,9 +291,9 @@ export default function PropostasPage() {
           <option value="">Todos os gestores</option>
           {opcoesGestor.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
         </select>
-        <select className="field !w-auto" value={tipo} onChange={e => setTipo(e.target.value as '' | TipoProposta)} aria-label="Filtrar por tipo">
-          <option value="">Todos os tipos</option>
-          {(Object.keys(TIPO_LABEL) as TipoProposta[]).map(t => <option key={t} value={t}>{TIPO_LABEL[t]}</option>)}
+        <select className="field !w-auto" value={tipo} onChange={e => setTipo(e.target.value as '' | ModeloProposta)} aria-label="Filtrar por modelo">
+          <option value="">Todos os modelos</option>
+          {ORDEM_MODELOS.map(m => <option key={m} value={m}>{MODELOS[m].rotulo}</option>)}
         </select>
         <select className="field !w-auto" value={status} onChange={e => setStatus(e.target.value as '' | StatusProposta)} aria-label="Filtrar por status">
           <option value="">Todos os status</option>
