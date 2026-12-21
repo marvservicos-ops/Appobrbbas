@@ -6,7 +6,7 @@
 import {
   Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, TableLayoutType,
   BorderStyle, ShadingType, AlignmentType, Header, Footer, PageNumber, SectionType, VerticalAlign,
-  HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, HeightRule,
+  LineRuleType, type IParagraphOptions, HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, HeightRule,
   type ISectionOptions, type IBorderOptions, type ParagraphChild,
 } from 'docx'
 import { MARCA, COR } from './marca'
@@ -37,8 +37,16 @@ function runs(texto: string, base: Omit<Run, 'texto'> = {}): TextRun[] {
   }))
 }
 
+// Enquanto monta uma seção que cabe numa página, todo parágrafo (inclusive os das
+// células de tabela) sai com "manter com o próximo": o Word leva a seção inteira
+// para a página seguinte em vez de dividi-la.
+let juntar = false
+const P = (o: IParagraphOptions) => new Paragraph(juntar ? { ...o, keepNext: true, keepLines: true } : o)
+// Fecha a corrente de "manter com o próximo" (parágrafo de 1 pt, invisível)
+const fimDaSecao = () => new Paragraph({ children: [], spacing: { before: 0, after: 0, line: 20, lineRule: LineRuleType.EXACT } })
+
 const par = (filhos: ParagraphChild[], o: { antes?: number; depois?: number; alinhar?: (typeof AlignmentType)[keyof typeof AlignmentType]; linha?: number } = {}) =>
-  new Paragraph({ children: filhos, spacing: { before: o.antes ?? 0, after: o.depois ?? 0, line: o.linha ?? 288 }, alignment: o.alinhar })
+  P({ children: filhos, spacing: { before: o.antes ?? 0, after: o.depois ?? 0, line: o.linha ?? 288 }, alignment: o.alinhar })
 
 const SEM: IBorderOptions = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }
 const LINHA = (cor: string = COR.concreto, tam = 4): IBorderOptions => ({ style: BorderStyle.SINGLE, size: tam, color: cor })
@@ -93,7 +101,7 @@ function fundoPagina(fundo: Imagem) {
 function traco(cor: string = COR.sinal, antes = 240, depois = 240): (Paragraph | Table)[] {
   const barra = tabela([880], [new TableRow({
     height: { value: 40, rule: HeightRule.EXACT },
-    children: [celula([new Paragraph({ children: [], spacing: { before: 0, after: 0, line: 40 } })], { w: 880, fundo: cor, margem: [0, 0, 0, 0] })],
+    children: [celula([P({ children: [], spacing: { before: 0, after: 0, line: 40 } })], { w: 880, fundo: cor, margem: [0, 0, 0, 0] })],
   })])
   return [par([], { antes, depois: 0, linha: 40 }), barra, par([], { antes: 0, depois, linha: 40 })]
 }
@@ -202,7 +210,7 @@ function campos(linhas: LinhaCampo[], largura = LARG) {
 }
 
 function lista(itens: ItemLista[], numerada?: string) {
-  return itens.map((it, i) => new Paragraph({
+  return itens.map((it, i) => P({
     children: [
       run({ texto: numerada ? `${numerada}.${i + 1}\t` : '▪\t', cor: COR.aco, tam: numerada ? 10 : 9, negrito: Boolean(numerada) }),
       ...(it.titulo ? [run({ texto: `${it.titulo}: `, cor: COR.marinho, negrito: true })] : []),
@@ -215,7 +223,7 @@ function lista(itens: ItemLista[], numerada?: string) {
 }
 
 function tituloSecao(numero: string, titulo: string) {
-  return new Paragraph({
+  return P({
     children: [run({ texto: `${numero.padStart(2, '0')}   `, cor: COR.aco, tam: 13, negrito: true }), run({ texto: titulo, cor: COR.marinho, tam: 13, negrito: true })],
     spacing: { before: 440, after: 200 },
     border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: COR.concreto, space: 6 } },
@@ -234,7 +242,7 @@ function bloco(b: Bloco, r: Recursos): (Paragraph | Table)[] {
       const legenda = (t: string) => t ? [par([run({ texto: t, cor: COR.grafite, tam: 7.5 })], { antes: 60 })] : []
       if (fotos.length === 1) {
         const t = encaixar(fotos[0].img, LARG * 0.62 * PX_POR_DXA, 330)
-        return [new Paragraph({ children: [imagem(fotos[0].img, t.w, t.h)], keepNext: Boolean(fotos[0].legenda), spacing: { before: 60, after: 0 } }), ...legenda(fotos[0].legenda), par([], { depois: 120 })]
+        return [P({ children: [imagem(fotos[0].img, t.w, t.h)], keepNext: Boolean(fotos[0].legenda), spacing: { before: 60, after: 0 } }), ...legenda(fotos[0].legenda), par([], { depois: 120 })]
       }
       const GAP = 240, cw = (LARG - GAP) / 2
       const linhas: TableRow[] = []
@@ -254,7 +262,7 @@ function bloco(b: Bloco, r: Recursos): (Paragraph | Table)[] {
       return [tabela([cw, cw], linhas), par([], { depois: 80 })]
     }
     case 'subtitulo':
-      return [new Paragraph({ children: [run({ texto: b.texto, cor: COR.marinho, tam: 10.5, negrito: true })], spacing: { before: 240, after: 120 }, keepNext: true })]
+      return [P({ children: [run({ texto: b.texto, cor: COR.marinho, tam: 10.5, negrito: true })], spacing: { before: 240, after: 120 }, keepNext: true })]
     case 'lista':
       return lista(b.itens, b.numerada)
     case 'campos':
@@ -290,7 +298,7 @@ function bloco(b: Bloco, r: Recursos): (Paragraph | Table)[] {
         cantSplit: true,
         children: [celula([
           par([run({ texto: b.titulo, cor: COR.sinal, tam: 7, negrito: true, espaco: 28, maiusc: true })], { depois: 120 }),
-          ...b.linhas.map(l => new Paragraph({
+          ...b.linhas.map(l => P({
             children: [run({ texto: '▪\t', cor: COR.sinal, tam: 9 }), run({ texto: l, cor: COR.branco, tam: 9.5 })],
             indent: { left: 340, hanging: 340 }, tabStops: [{ type: 'left' as any, position: 340 }], spacing: { after: 40 },
           })),
@@ -320,7 +328,7 @@ function bloco(b: Bloco, r: Recursos): (Paragraph | Table)[] {
                 cantSplit: true,
                 children: [new TableCell({
                   columnSpan: 6,
-                  children: [new Paragraph({ children: [run({ texto: l.descricao, cor: COR.aco, tam: 8, negrito: true, espaco: 14, maiusc: true })], keepNext: true })],
+                  children: [P({ children: [run({ texto: l.descricao, cor: COR.aco, tam: 8, negrito: true, espaco: 14, maiusc: true })], keepNext: true })],
                   shading: { type: ShadingType.CLEAR, color: 'auto', fill: COR.offWhite },
                   borders: bordas({ bottom: LINHA() }),
                   margins: { top: 80, bottom: 80, left: 120, right: 120 },
@@ -368,18 +376,18 @@ function bloco(b: Bloco, r: Recursos): (Paragraph | Table)[] {
       const coluna = (titulo: string, extra: string, linhas: string[], ladoEsq: boolean) => celula([
         par([run({ texto: titulo, cor: COR.marinho, negrito: true })]),
         par([run({ texto: extra || ' ', cor: COR.grafite, tam: 9 })], { antes: 60 }),
-        new Paragraph({ children: [], spacing: { before: 760, after: 100 }, border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: COR.tinta, space: 1 } } }),
+        P({ children: [], spacing: { before: 760, after: 100 }, border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: COR.tinta, space: 1 } } }),
         ...linhas.map((l, j) => par([run({ texto: l, tam: j === 0 ? 10 : 9, negrito: j === 0, cor: j === 0 ? COR.tinta : COR.grafite })])),
       ], { w: metade, margem: [0, ladoEsq ? 360 : 0, 0, ladoEsq ? 0 : 360] })
       return [
-        new Paragraph({ children: runs(b.texto), spacing: { after: 360, line: 288 }, alignment: AlignmentType.JUSTIFIED, keepNext: true }),
+        P({ children: runs(b.texto), spacing: { after: 360, line: 288 }, alignment: AlignmentType.JUSTIFIED, keepNext: true }),
         tabela([metade, metade], [new TableRow({ cantSplit: true, children: [coluna('Atenciosamente,', '', b.marv, true), coluna('De acordo:', b.dataLinha, b.cliente, false)] })]),
       ]
     }
   }
 }
 
-function secaoInterior(d: DocumentoProposta, r: Recursos, novaPagina: boolean): ISectionOptions {
+function secaoInterior(d: DocumentoProposta, r: Recursos, novaPagina: boolean, cabem?: Set<string>): ISectionOptions {
   const logo = r.marca.principalPositivaJusta
   const logoH = 26, logoW = logoH * logo.w / logo.h
   const metade = LARG / 2
@@ -395,7 +403,7 @@ function secaoInterior(d: DocumentoProposta, r: Recursos, novaPagina: boolean): 
   const rodape = tabela([LARG - 1100, 1100], [new TableRow({
     children: [
       celula(rodapeFiscal(COR.grafite), { w: LARG - 1100, borda: bordas({ top: LINHA() }), margem: [100, 0, 0, 0] }),
-      celula([new Paragraph({
+      celula([P({
         alignment: AlignmentType.RIGHT,
         children: [new TextRun({ children: [PageNumber.CURRENT, ' / ', PageNumber.TOTAL_PAGES], font: FONTE, size: 13, color: COR.grafite })],
       })], { w: 1100, borda: bordas({ top: LINHA() }), margem: [100, 0, 0, 0], vAlign: VerticalAlign.BOTTOM }),
@@ -446,8 +454,12 @@ function secaoInterior(d: DocumentoProposta, r: Recursos, novaPagina: boolean): 
     filhos.push(...bloco(d.localidade, r))
   }
   for (const s of d.secoes) {
-    filhos.push(tituloSecao(s.numero, s.titulo))
-    for (const b of s.blocos) filhos.push(...bloco(b, r))
+    juntar = Boolean(cabem?.has(s.numero))
+    try {
+      filhos.push(tituloSecao(s.numero, s.titulo))
+      for (const b of s.blocos) filhos.push(...bloco(b, r))
+    } finally { juntar = false }
+    if (cabem?.has(s.numero)) filhos.push(fimDaSecao())
   }
 
   return {
@@ -458,10 +470,10 @@ function secaoInterior(d: DocumentoProposta, r: Recursos, novaPagina: boolean): 
   }
 }
 
-export function montarDocx(d: DocumentoProposta, r: Recursos) {
+export function montarDocx(d: DocumentoProposta, r: Recursos, cabem?: Set<string>) {
   const secoes: ISectionOptions[] = []
   if (d.capa) secoes.push(secaoCapa(d, r))
-  secoes.push(secaoInterior(d, r, d.capa))
+  secoes.push(secaoInterior(d, r, d.capa, cabem))
   if (d.capa) secoes.push(secaoContracapa(d, r))
   return new Document({
     creator: MARCA.razaoSocial,
@@ -477,5 +489,5 @@ export function montarDocx(d: DocumentoProposta, r: Recursos) {
   })
 }
 
-export const gerarDocx = (d: DocumentoProposta, r: Recursos): Promise<Blob> => Packer.toBlob(montarDocx(d, r))
-export const gerarDocxBuffer = async (d: DocumentoProposta, r: Recursos): Promise<Uint8Array> => new Uint8Array(await Packer.toBuffer(montarDocx(d, r)))
+export const gerarDocx = (d: DocumentoProposta, r: Recursos, cabem?: Set<string>): Promise<Blob> => Packer.toBlob(montarDocx(d, r, cabem))
+export const gerarDocxBuffer = async (d: DocumentoProposta, r: Recursos, cabem?: Set<string>): Promise<Uint8Array> => new Uint8Array(await Packer.toBuffer(montarDocx(d, r, cabem)))

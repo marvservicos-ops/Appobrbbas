@@ -255,7 +255,7 @@ function BlocoPdf({ b, r }: { b: Bloco; r: Recursos }) {
       const w = ['40%', '10%', '30%', '20%']
       return (
         <View style={{ marginTop: 6 }}>
-          <View style={{ flexDirection: 'row', backgroundColor: C.marinho, paddingVertical: 6, paddingHorizontal: 8 }} wrap={false} minPresenceAhead={44}>
+          <View fixed style={{ flexDirection: 'row', backgroundColor: C.marinho, paddingVertical: 6, paddingHorizontal: 8 }} wrap={false} minPresenceAhead={44}>
             {['Classe / equipamento', 'Qtd.', 'Capacidade / detalhe', 'Periodicidade'].map((t, i) => <Text key={t} style={[s.th, { width: w[i], textAlign: i === 1 ? 'center' : 'left' }]}>{t}</Text>)}
           </View>
           {b.itens.map((it, i) => (
@@ -274,7 +274,7 @@ function BlocoPdf({ b, r }: { b: Bloco; r: Recursos }) {
       const al: ('left' | 'center' | 'right')[] = ['left', 'left', 'center', 'center', 'right', 'right']
       return (
         <View>
-          <View style={{ flexDirection: 'row', backgroundColor: C.marinho, paddingVertical: 6, paddingHorizontal: 8 }} wrap={false} minPresenceAhead={44}>
+          <View fixed style={{ flexDirection: 'row', backgroundColor: C.marinho, paddingVertical: 6, paddingHorizontal: 8 }} wrap={false} minPresenceAhead={44}>
             {['Item', 'Descrição do fornecimento / serviço', 'Un.', 'Qtd.', 'Unitário', b.colunaValor].map((t, i) => <Text key={t} style={[s.th, { width: w[i], textAlign: al[i] }]}>{t}</Text>)}
           </View>
           {b.linhas.map((l, i) => {
@@ -361,7 +361,57 @@ function TituloSecao({ numero, titulo }: { numero: string; titulo: string }) {
   )
 }
 
-function Interior({ d, r }: { d: DocumentoProposta; r: Recursos }) {
+type Secao = DocumentoProposta['secoes'][number]
+
+function CorpoSecao({ sec, r }: { sec: Secao; r: Recursos }) {
+  const b0 = sec.blocos[0]
+  // Lista: o primeiro item vai junto com o título (título nunca fica sozinho no pé da página)
+  if (b0?.tipo === 'lista' && b0.itens.length) {
+    return (
+      <View key={sec.numero}>
+        <View wrap={false}>
+          <TituloSecao numero={sec.numero} titulo={sec.titulo} />
+          <Lista itens={b0.itens.slice(0, 1)} numerada={b0.numerada} />
+        </View>
+        {b0.itens.length > 1 ? <Lista itens={b0.itens.slice(1)} numerada={b0.numerada} inicio={1} /> : null}
+        {sec.blocos.slice(1).map((b, i) => <BlocoPdf key={i} b={b} r={r} />)}
+      </View>
+    )
+  }
+  if (b0?.tipo === 'galeria') {
+    const linhas = linhasGaleria(b0, r)
+    return (
+      <View key={sec.numero}>
+        <View wrap={false}>
+          <TituloSecao numero={sec.numero} titulo={sec.titulo} />
+          {linhas[0]}
+        </View>
+        {linhas.slice(1)}
+        {sec.blocos.slice(1).map((b, i) => <BlocoPdf key={i} b={b} r={r} />)}
+      </View>
+    )
+  }
+  return (
+  <View key={sec.numero}>
+    {juntarComTitulo(sec.blocos[0]) ? (
+      <>
+        <View wrap={false}>
+          <TituloSecao numero={sec.numero} titulo={sec.titulo} />
+          <BlocoPdf b={sec.blocos[0]} r={r} />
+        </View>
+        {sec.blocos.slice(1).map((b, i) => <BlocoPdf key={i} b={b} r={r} />)}
+      </>
+    ) : (
+      <>
+        <TituloSecao numero={sec.numero} titulo={sec.titulo} />
+        {sec.blocos.map((b, i) => <BlocoPdf key={i} b={b} r={r} />)}
+      </>
+    )}
+  </View>
+  )
+}
+
+function Interior({ d, r, cabem }: { d: DocumentoProposta; r: Recursos; cabem?: Set<string> }) {
   const logoCliente = r.fotos.logoCliente
   return (
     <Page size="A4" style={s.pagina}>
@@ -415,76 +465,62 @@ function Interior({ d, r }: { d: DocumentoProposta; r: Recursos }) {
         </View>
       ) : null}
 
-      {d.secoes.map(sec => {
-        const b0 = sec.blocos[0]
-        // Lista: o primeiro item vai junto com o título (título nunca fica sozinho no pé da página)
-        if (b0?.tipo === 'lista' && b0.itens.length) {
-          return (
-            <View key={sec.numero}>
-              <View wrap={false}>
-                <TituloSecao numero={sec.numero} titulo={sec.titulo} />
-                <Lista itens={b0.itens.slice(0, 1)} numerada={b0.numerada} />
-              </View>
-              {b0.itens.length > 1 ? <Lista itens={b0.itens.slice(1)} numerada={b0.numerada} inicio={1} /> : null}
-              {sec.blocos.slice(1).map((b, i) => <BlocoPdf key={i} b={b} r={r} />)}
-            </View>
-          )
-        }
-        if (b0?.tipo === 'galeria') {
-          const linhas = linhasGaleria(b0, r)
-          return (
-            <View key={sec.numero}>
-              <View wrap={false}>
-                <TituloSecao numero={sec.numero} titulo={sec.titulo} />
-                {linhas[0]}
-              </View>
-              {linhas.slice(1)}
-              {sec.blocos.slice(1).map((b, i) => <BlocoPdf key={i} b={b} r={r} />)}
-            </View>
-          )
-        }
-        return (
-        <View key={sec.numero}>
-          {juntarComTitulo(sec.blocos[0]) ? (
-            <>
-              <View wrap={false}>
-                <TituloSecao numero={sec.numero} titulo={sec.titulo} />
-                <BlocoPdf b={sec.blocos[0]} r={r} />
-              </View>
-              {sec.blocos.slice(1).map((b, i) => <BlocoPdf key={i} b={b} r={r} />)}
-            </>
-          ) : (
-            <>
-              <TituloSecao numero={sec.numero} titulo={sec.titulo} />
-              {sec.blocos.map((b, i) => <BlocoPdf key={i} b={b} r={r} />)}
-            </>
-          )}
-        </View>
-        )
-      })}
+      {d.secoes.map(sec => cabem?.has(sec.numero)
+        // Cabe numa página: nunca é dividida — se não couber no fim desta, vai inteira para a próxima
+        ? <View key={sec.numero} wrap={false}><CorpoSecao sec={sec} r={r} /></View>
+        : <CorpoSecao key={sec.numero} sec={sec} r={r} />)}
 
     </Page>
   )
 }
 
-export function DocumentoPdf({ d, r }: { d: DocumentoProposta; r: Recursos }) {
+export function DocumentoPdf({ d, r, cabem }: { d: DocumentoProposta; r: Recursos; cabem?: Set<string> }) {
   return (
     <Document title={`Proposta ${d.numero}`} author={MARCA.razaoSocial} subject={d.titulo} creator="marv-gestão" producer="marv-gestão" language="pt-BR">
       {d.capa ? <Capa d={d} r={r} /> : null}
-      <Interior d={d} r={r} />
+      <Interior d={d} r={r} cabem={cabem} />
       {d.capa ? <Contracapa d={d} /> : null}
     </Document>
   )
 }
 
-export async function gerarPdf(d: DocumentoProposta, r: Recursos): Promise<Blob> {
+/**
+ * Ensaio de paginação: monta cada seção sozinha numa folha A4 com as mesmas
+ * margens do documento e conta quantas páginas ela ocupa. Devolve os números
+ * das seções que cabem numa página só — essas nunca são divididas no PDF e,
+ * no Word, ficam "juntas com o próximo".
+ */
+export async function medirSecoes(d: DocumentoProposta, r: Recursos): Promise<Set<string>> {
   registrarFontes(r.fontes)
-  return pdf(<DocumentoPdf d={d} r={r} />).toBlob()
+  const paginas: Record<string, number> = {}
+  const ensaio = (
+    <Document>
+      {d.secoes.map(sec => (
+        <Page key={sec.numero} size="A4" style={s.pagina}>
+          <Text fixed style={{ position: 'absolute', top: 4, left: 4, fontSize: 1 }} render={({ subPageTotalPages }) => { paginas[sec.numero] = subPageTotalPages ?? 1; return ' ' }} />
+          <CorpoSecao sec={sec} r={r} />
+        </Page>
+      ))}
+    </Document>
+  )
+  try {
+    await pdf(ensaio).toBlob()
+  } catch {
+    return new Set() // se o ensaio falhar, segue sem a regra (quebra normal)
+  }
+  return new Set(d.secoes.filter(sec => paginas[sec.numero] === 1).map(sec => sec.numero))
+}
+
+export async function gerarPdf(d: DocumentoProposta, r: Recursos, cabem?: Set<string>): Promise<Blob> {
+  registrarFontes(r.fontes)
+  const juntas = cabem ?? await medirSecoes(d, r)
+  return pdf(<DocumentoPdf d={d} r={r} cabem={juntas} />).toBlob()
 }
 
 export async function gerarPdfBuffer(d: DocumentoProposta, r: Recursos): Promise<Uint8Array> {
   registrarFontes(r.fontes)
-  const inst = pdf(<DocumentoPdf d={d} r={r} />) as any
+  const cabem = await medirSecoes(d, r)
+  const inst = pdf(<DocumentoPdf d={d} r={r} cabem={cabem} />) as any
   const buf = await inst.toBuffer()
   // toBuffer devolve um stream no Node
   if (buf && typeof buf.on === 'function') {

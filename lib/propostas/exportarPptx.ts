@@ -33,12 +33,16 @@ class Fluxo {
   slide!: Slide
   y = TOPO
   internos: Slide[] = []
+  // modo ensaio: desenha num slide de mentira só para medir a altura de uma seção
+  ensaio = false
+  paginasNoEnsaio = 0
 
   constructor(pres: PptxGenJS, d: DocumentoProposta, r: Recursos) {
     this.pres = pres; this.d = d; this.r = r
   }
 
   novaPagina() {
+    if (this.ensaio) { this.paginasNoEnsaio++; this.y = TOPO; return }
     const s = this.pres.addSlide()
     s.background = { color: COR.branco }
     const logo = this.r.marca.principalPositivaJusta
@@ -51,6 +55,18 @@ class Fluxo {
     this.slide = s
     this.internos.push(s)
     this.y = TOPO
+  }
+
+  /** Altura da seção desenhada numa página vazia; null se ela não cabe numa página. */
+  alturaSecao(sec: DocumentoProposta['secoes'][number]): number | null {
+    const m = new Fluxo(this.pres, this.d, this.r)
+    m.ensaio = true
+    const nada = () => undefined
+    m.slide = { addText: nada, addImage: nada, addShape: nada, addTable: nada } as unknown as Slide
+    m.y = TOPO
+    m.tituloSecao(sec.numero, sec.titulo, 0)
+    for (const b of sec.blocos) m.bloco(b)
+    return m.paginasNoEnsaio ? null : m.y - TOPO
   }
 
   garantir(h: number) {
@@ -408,6 +424,9 @@ export function montarPptx(d: DocumentoProposta, r: Recursos): PptxGenJS {
   }
 
   for (const s of d.secoes) {
+    // seção que cabe numa página nunca é dividida: se não couber no resto desta, vai inteira para a próxima
+    const h = f.alturaSecao(s)
+    if (h !== null) f.garantir(h)
     f.tituloSecao(s.numero, s.titulo, s.blocos[0] ? Math.min(alturaBloco(s.blocos[0], r), 4.2) : 0.5)
     for (const b of s.blocos) f.bloco(b)
   }

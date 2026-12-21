@@ -96,7 +96,11 @@ export async function gerarArquivo(p: Proposta, formato: Formato): Promise<{ blo
   const doc = montarDocumento(p, { temFoto: Object.fromEntries(Object.keys(fotos).map(k => [k, true])) })
   let blob: Blob
   if (formato === 'pdf') blob = await (await import('./exportarPdf')).gerarPdf(doc, recursos)
-  else if (formato === 'docx') blob = await (await import('./exportarDocx')).gerarDocx(doc, recursos)
+  else if (formato === 'docx') {
+    // o ensaio de paginação do PDF diz quais seções cabem numa página: no Word elas ficam juntas
+    const cabem = await (await import('./exportarPdf')).medirSecoes(doc, recursos)
+    blob = await (await import('./exportarDocx')).gerarDocx(doc, recursos, cabem)
+  }
   else blob = await (await import('./exportarPptx')).gerarPptx(doc, recursos)
   return { blob, nome: nomeArquivoProposta(p, formato) }
 }
