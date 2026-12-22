@@ -341,6 +341,7 @@ export default function ObrasPage() {
           obra={editObra}
           onClose={() => setEditObra(null)}
           onCreated={() => { setEditObra(null); load() }}
+          onDeleted={() => { setEditObra(null); load() }}
         />
       )}
       {iniciarObra && (

@@ -1774,6 +1774,7 @@ export default function ObraDetailPage() {
           obra={obra}
           onClose={() => setShowEditarObra(false)}
           onCreated={() => { setShowEditarObra(false); load() }}
+          onDeleted={() => router.push('/obras')}
         />
       )}
 

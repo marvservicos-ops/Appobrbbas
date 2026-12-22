@@ -5,12 +5,30 @@ import { X, Wrench, Settings, Plus, Pencil, Trash2, Check, Building2, Phone, Mai
 import { createClient } from '@/lib/supabase/client'
 import { Cliente, Obra, TipoServico, StatusObra } from '@/lib/types'
 import { mensagemErro } from '@/lib/erros'
+import { useAccess } from '@/lib/useAccess'
 
 interface Props {
   onClose: () => void
   onCreated: () => void
   obra?: Obra
+  /** Mostra "Excluir obra" (só admin) e é chamado depois de excluir */
+  onDeleted?: () => void
 }
+
+// Dados que fazem a obra ter histórico: com algum deles, não deixa excluir
+const VINCULOS_OBRA: [tabela: string, rotulo: (n: number) => string][] = [
+  ['rdos', n => `${n} relatório(s) diário(s)`],
+  ['obra_materiais', n => `${n} material(is)`],
+  ['documentos', n => `${n} documento(s)`],
+  ['obra_despesas', n => `${n} despesa(s)`],
+  ['obra_medicoes', n => `${n} medição(ões)`],
+  ['obra_aditivos', n => `${n} aditivo(s)`],
+  ['obra_ocs', n => `${n} OC(s)`],
+  ['obra_notas_material', n => `${n} nota(s) de material`],
+  ['cartao_lancamentos', n => `${n} lançamento(s) de cartão`],
+  ['estoque_registros', n => `${n} registro(s) de estoque`],
+  ['funcionario_alocacoes', n => `${n} alocação(ões) de funcionário`],
+]
 
 const statusOpcoes: StatusObra[] = ['Em Orçamento', 'Aprovada', 'Em Andamento', 'Concluída', 'Não aprovada']
 
@@ -145,8 +163,10 @@ function ClienteCard({ cliente, empresas }: { cliente: Cliente; empresas: Record
 }
 
 // ─── Modal principal ──────────────────────────────────────────────────────────
-export default function ModalNovaObra({ onClose, onCreated, obra }: Props) {
+export default function ModalNovaObra({ onClose, onCreated, obra, onDeleted }: Props) {
   const editing = !!obra
+  const { isAdmin } = useAccess()
+  const [excluindo, setExcluindo] = useState(false)
   const [tiposServico, setTiposServico] = useState<TipoServico[]>([])
   const [gestores, setGestores] = useState<Cliente[]>([])
   const [compradores, setCompradores] = useState<Cliente[]>([])
@@ -244,6 +264,32 @@ export default function ModalNovaObra({ onClose, onCreated, obra }: Props) {
       : await supabase.from('obras').insert(payload)
     if (err) { setError(mensagemErro(err, 'Não foi possível salvar a obra')); setLoading(false); return }
     onCreated()
+  }
+
+  async function excluirObra() {
+    if (!obra) return
+    setError('')
+    setExcluindo(true)
+    const supabase = createClient()
+    try {
+      const contagens = await Promise.all(VINCULOS_OBRA.map(async ([tabela, rotulo]) => {
+        const { count, error: e } = await supabase.from(tabela).select('*', { count: 'exact', head: true }).eq('obra_id', obra.id)
+        return !e && count ? rotulo(count) : null
+      }))
+      const tem = contagens.filter(Boolean)
+      if (tem.length) {
+        setError(`Esta obra já tem ${tem.join(', ')}. Excluir apagaria esse histórico — para tirá-la da lista, mude o status para "Concluída" ou "Não aprovada".`)
+        return
+      }
+      const { count: nPropostas } = await supabase.from('propostas').select('*', { count: 'exact', head: true }).eq('obra_id', obra.id)
+      const aviso = nPropostas ? `\n\nA proposta ligada a ela continua existindo, só fica sem obra.` : ''
+      if (!confirm(`Excluir a obra "${obra.titulo}"? Esta ação não pode ser desfeita.${aviso}`)) return
+      const { error: err } = await supabase.from('obras').delete().eq('id', obra.id)
+      if (err) { setError(mensagemErro(err, 'Não foi possível excluir a obra')); return }
+      onDeleted?.()
+    } finally {
+      setExcluindo(false)
+    }
   }
 
   return (
@@ -403,6 +449,12 @@ export default function ModalNovaObra({ onClose, onCreated, obra }: Props) {
             {error && <p className="text-sm text-red-500 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</p>}
 
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E2E8F0]">
+              {editing && isAdmin && onDeleted && (
+                <button type="button" onClick={excluirObra} disabled={excluindo || loading}
+                  className="mr-auto inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-60 rounded-lg transition-colors">
+                  <Trash2 size={14} /> {excluindo ? 'Verificando...' : 'Excluir obra'}
+                </button>
+              )}
               <button type="button" onClick={onClose}
                 className="px-4 py-2 text-sm font-medium text-[#4F7CFF] hover:bg-[#EEF2FF] rounded-lg transition-colors">
                 Cancelar
