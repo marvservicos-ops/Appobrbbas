@@ -144,7 +144,10 @@ export default function Obra3D({ obraId }: { obraId: string }) {
     } catch (e) { console.error(e); setFalha('Este aparelho não conseguiu abrir o 3D. Atualize o navegador ou tente em outro aparelho.'); return }
     cena.current = c
     if (process.env.NODE_ENV === 'development') (window as unknown as { __obra3d: Cena }).__obra3d = c
-    setVista('3d'); setMomento('final'); setCamadas(INICIAIS); setMira(null); setAjuda(false)
+    // desenho só de retiradas (ex.: cobertura): sem esta camada a tela abriria vazia
+    const soRetirar = desenho.itens.every(i => i.a === 'X')
+    if (soRetirar) c.camada('retirar', true)
+    setVista('3d'); setMomento('final'); setCamadas({ ...INICIAIS, retirar: soRetirar }); setMira(null); setAjuda(false)
     return () => { cena.current = null; c.destroi() }
   }, [desenho, escolher])
 
