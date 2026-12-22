@@ -119,7 +119,7 @@ class Fluxo {
   }
 
   // Tabela paginada: repete o cabeçalho quando quebra de slide
-  tabela(colW: number[], cab: string[] | null, linhas: { celulas: string[]; negrito?: boolean[]; cores?: string[]; fundo?: string; tamLinha?: number }[], o: { alinhar?: string[]; x?: number; bordaTopo?: boolean; tam?: number; tams?: number[] } = {}) {
+  tabela(colW: number[], cab: string[] | null, linhas: { celulas: string[]; negrito?: boolean[]; cores?: string[]; fundo?: string; tamLinha?: number; juntarProximas?: number }[], o: { alinhar?: string[]; x?: number; bordaTopo?: boolean; tam?: number; tams?: number[]; reservarFim?: number } = {}) {
     const x = o.x ?? MX
     const tam = o.tam ?? 9.5
     const pad = 0.08
@@ -136,9 +136,15 @@ class Fluxo {
     const primeira = linhas[0] ? alturaLinha(linhas[0].celulas, tam) : 0
     this.garantir(hCab + primeira)
     desenharCab()
+    const hDe = (i: number) => linhas[i] ? alturaLinha(linhas[i].celulas, linhas[i].tamLinha ?? tam) : 0
     linhas.forEach((l, idx) => {
-      const h = alturaLinha(l.celulas, l.tamLinha ?? tam)
-      if (this.y + h > LIMITE) { this.novaPagina(); desenharCab() }
+      const h = hDe(idx)
+      // Título de grupo não fica sozinho no pé do slide; última linha vai junto com o que vem depois (total)
+      let precisa = h
+      for (let k = 1; k <= (l.juntarProximas ?? 0); k++) precisa += hDe(idx + k)
+      if (idx === linhas.length - 1) precisa += o.reservarFim ?? 0
+      if (idx > 0 && this.y + precisa > LIMITE) { this.novaPagina(); desenharCab() }
+      else if (this.y + h > LIMITE) { this.novaPagina(); desenharCab() }
       const borda = { type: 'solid' as const, color: COR.concreto, pt: 0.5 }
       const nenhuma = { type: 'none' as const }
       this.slide.addTable([l.celulas.map((c, i) => ({
@@ -249,11 +255,11 @@ class Fluxo {
         const al = ['left', 'left', 'center', 'center', 'right', 'right']
         this.tabela(w, ['Item', 'Descrição do fornecimento / serviço', 'Un.', 'Qtd.', 'Unitário', b.colunaValor],
           b.linhas.map(l => l.tipo === 'grupo'
-            ? { celulas: ['', l.descricao.toUpperCase(), '', '', '', ''], negrito: [false, true], cores: [COR.aco, COR.aco], fundo: COR.offWhite, tamLinha: 8 }
+            ? { celulas: ['', l.descricao.toUpperCase(), '', '', '', ''], negrito: [false, true], cores: [COR.aco, COR.aco], fundo: COR.offWhite, tamLinha: 8, juntarProximas: 2 }
             : l.tipo === 'subtotal'
               ? { celulas: ['', l.descricao, '', '', '', l.subtotal], negrito: [false, true, false, false, false, true], cores: [COR.marinho, COR.marinho, COR.marinho, COR.marinho, COR.marinho, COR.marinho] }
               : { celulas: [l.item, l.descricao, l.unidade, l.quantidade, l.unitario, l.subtotal], negrito: [false, false, false, false, false, true] }),
-          { alinhar: al })
+          { alinhar: al, reservarFim: 0.48 })
         const hTotal = 0.42
         this.garantir(hTotal + 0.3)
         this.slide.addShape('rect', { x: MX, y: this.y, w: LARG, h: hTotal, fill: { color: COR.marinho }, line: { color: COR.marinho, width: 0 } })
