@@ -21,6 +21,7 @@ interface Props {
   onAberto: (g: string, a: boolean) => void
   onPeca: (chave: string) => void
   onDesenho: () => void
+  onResumo: () => void
 }
 
 const SITUACOES = Object.keys(ST) as Situacao[]
@@ -72,6 +73,7 @@ function PainelLista(p: Props) {
           ))}
         </div>
       </section>
+      <button className="b2 cheio" onClick={p.onResumo}>Resumo do dia para o RDO</button>
       <section className="grupos">
         {tipos.map(t => {
           const l = visiveis.filter(x => x.tipo === t)

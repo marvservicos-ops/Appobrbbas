@@ -126,6 +126,11 @@
   .o3 .o3-ajuda span, .o3 .o3-ajuda b { display: none }
   .o3 .o3-ajuda em { display: inline }
 }
+.o3 .cheio { width: 100%; margin-top: 16px }
+.o3 .dia { display: flex; gap: 6px; margin: 16px 0 }
+.o3 .dia button { flex: none; width: 44px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 20px }
+.o3 .dia button:disabled { opacity: .4 }
+.o3 .res { overflow: hidden; line-height: 1.5 }
 /* Celular, tablet e janela estreita: desenho em cima, peças embaixo */
 @media (max-width: 1099px) {
   .o3 { grid-template: minmax(0, 50fr) minmax(0, 50fr) / minmax(0, 1fr) }

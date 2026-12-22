@@ -11,6 +11,7 @@ import PainelLista from './PainelLista'
 import PainelPeca from './PainelPeca'
 import EditarPeca from './EditarPeca'
 import PainelDesenho from './PainelDesenho'
+import PainelResumo from './PainelResumo'
 import './obra3d.css'
 
 const VISTAS: [Vista, string][] = [['andar', 'Andar'], ['3d', 'De cima'], ['planta', 'Planta']]
@@ -32,7 +33,7 @@ export default function Obra3D({ obraId }: { obraId: string }) {
   const [falha, setFalha] = useState('')
   const [msg, setMsg] = useState('')
   const [sel, setSel] = useState<string | null>(null)
-  const [painel, setPainel] = useState<'normal' | 'editar' | 'desenho'>('normal')
+  const [painel, setPainel] = useState<'normal' | 'editar' | 'desenho' | 'resumo'>('normal')
   const [servico, setServico] = useState<Servico | ''>('')
   const [stat, setStat] = useState<Situacao | ''>('')
   const [aberto, setAberto] = useState<Record<string, boolean>>({})
@@ -163,7 +164,8 @@ export default function Obra3D({ obraId }: { obraId: string }) {
   function ligar(k: Camada, liga: boolean) { setCamadas(c => ({ ...c, [k]: liga })); cena.current?.camada(k, liga) }
   const onAberto = useCallback((g: string, a: boolean) => setAberto(o => (!!o[g] === a ? o : { ...o, [g]: a })), [])
   const onPeca = useCallback((c: string) => escolher(c, true), [escolher])
-  const onDesenho = useCallback(() => setPainel('desenho'), [])
+  const abrir = useCallback((q: 'desenho' | 'resumo') => { if (lateral.current) rolagem.current = lateral.current.scrollTop; setPainel(q) }, [])
+  const onDesenho = useCallback(() => abrir('desenho'), [abrir]), onResumo = useCallback(() => abrir('resumo'), [abrir])
   const onModelo = useCallback((id: string) => { rolagem.current = 0; setModeloId(id) }, [])
 
   // ---------- gravar
@@ -208,17 +210,18 @@ export default function Obra3D({ obraId }: { obraId: string }) {
   const pMira = mira ? pecas[mira] : undefined
   const aviso = msg ? <p className="msg" role="alert">{msg}</p> : null
   return (
-    <div className={`o3 ${vista === 'andar' ? 'andar' : ''} ${sel || painel === 'desenho' ? 'tem' : ''}`}>
+    <div className={`o3 ${vista === 'andar' ? 'andar' : ''} ${sel || painel === 'desenho' || painel === 'resumo' ? 'tem' : ''}`}>
       <section className="o3-painel" ref={lateral} aria-label="Peças da obra">
         {!desenho || !modelo ? <>{volta}<header><h1>{obraNome}</h1><p>Abrindo o desenho…</p></header></>
           : painel === 'desenho' ? <PainelDesenho key={modelo.id} obraId={obraId} modelo={modelo} pecas={lista} atual={desenho} onVoltar={() => setPainel('normal')} onMudou={async id => { await carregarModelos(id); if (id !== modelo.id) setPainel('normal') }} />
+          : painel === 'resumo' ? <PainelResumo modelos={modelos!} onVoltar={() => setPainel('normal')} />
           : peca && painel === 'editar' ? <EditarPeca key={peca.id} peca={peca} todas={lista}
               distanciaDe={x => { const o = x.origem!, d = desenho.itens.find(i => i.id === peca.chave)?.d ?? o; return Math.hypot((o[0] + o[2] - d[0] - d[2]) / 2, (o[1] + o[3] - d[1] - d[3]) / 2) }}
               onSalvo={recarregarPecas} onFechar={() => setPainel('normal')} />
           : peca ? <>{aviso}<PainelPeca key={peca.id} peca={peca} isAdmin={isAdmin} usuarioId={profile?.id ?? null} distancia={distanciaAtual(peca, desenho)} camadaRetirar={camadas.retirar} mudar={mudar}
               onVoltar={() => escolher(null)} onEditar={() => setPainel('editar')} onMostrar={() => { ligar('retirar', true); cena.current?.foca(peca.chave) }} /></>
           : <PainelLista obraId={obraId} obraNome={obraNome} modelos={modelos!} modelo={modelo} pecas={lista} servico={servico} stat={stat} aberto={aberto} isAdmin={isAdmin} aviso={aviso}
-              onModelo={onModelo} onServico={setServico} onStat={setStat} onAberto={onAberto} onPeca={onPeca} onDesenho={onDesenho} />}
+              onModelo={onModelo} onServico={setServico} onStat={setStat} onAberto={onAberto} onPeca={onPeca} onDesenho={onDesenho} onResumo={onResumo} />}
       </section>
       <div className="o3-cena" ref={caixa}>
         <div className="o3-ctl" hidden={!desenho}>
