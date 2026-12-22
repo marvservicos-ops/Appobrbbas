@@ -69,15 +69,15 @@ export async function listarTiposServico(): Promise<string[]> {
   return (data ?? []).map(t => t.nome as string)
 }
 
-// Tipo de serviço sugerido pelo modelo da proposta (os tipos são cadastrados pelo usuário)
+// Tipo de serviço sugerido: o primeiro da lista cadastrada (ex.: HVAC), salvo um tipo
+// curto que bata claramente com o modelo (ex.: "PMOC", "Corretiva")
 export function tipoSugerido(modelo: ModeloProposta, tipos: string[]): string {
-  const chaves: Record<ModeloProposta, RegExp> = {
-    obra_contrato: /obra|instala|retrofit|reforma/i,
-    servico: /servi|instala|manuten/i,
-    emergencial: /emerg|corretiv|manuten/i,
-    pmoc: /pmoc|preventiv|manuten/i,
+  const chaves: Partial<Record<ModeloProposta, RegExp>> = {
+    emergencial: /emerg|corretiv/i,
+    pmoc: /pmoc|preventiv/i,
   }
-  return tipos.find(t => chaves[modelo].test(t)) ?? tipos[0] ?? ''
+  const re = chaves[modelo]
+  return (re && tipos.find(t => t.length <= 30 && re.test(t))) || tipos[0] || ''
 }
 
 const statusObraInicial = (s: StatusProposta): StatusObra => (s === 'aprovada' ? 'Aprovada' : s === 'recusada' ? 'Não aprovada' : 'Em Orçamento')
@@ -131,7 +131,11 @@ export async function sincronizarObra(obraId: string, propostaId: string, status
   if (status === 'aprovada') {
     if (atual === 'Em Orçamento' || atual === 'Não aprovada') novo = 'Aprovada'
   } else if (status === 'recusada') {
-    if (atual === 'Em Orçamento' && !sOutras.some(s => s !== 'recusada')) novo = 'Não aprovada'
+    // Outra revisão ainda em aberto mantém a obra em orçamento; nenhuma → não aprovada
+    if ((atual === 'Em Orçamento' || atual === 'Aprovada') && !sOutras.includes('aprovada')) {
+      const alvo: StatusObra = sOutras.some(s => s !== 'recusada') ? 'Em Orçamento' : 'Não aprovada'
+      if (alvo !== atual) novo = alvo
+    }
   } else {
     if (atual === 'Não aprovada') novo = 'Em Orçamento'
     else if (atual === 'Aprovada' && !sOutras.includes('aprovada')) novo = 'Em Orçamento'
