@@ -141,7 +141,10 @@ export async function sincronizarObra(obraId: string, propostaId: string, status
     else if (atual === 'Aprovada' && !sOutras.includes('aprovada')) novo = 'Em Orçamento'
   }
   if (!novo) return null
-  const extra = novo === 'Aprovada' && !obra.data_aprovacao_contrato ? { data_aprovacao_contrato: hojeLocal() } : {}
+  // Aprovou: carimba a data (se vazia). Desfez a aprovação: a data deixa de valer
+  const extra = novo === 'Aprovada'
+    ? (!obra.data_aprovacao_contrato ? { data_aprovacao_contrato: hojeLocal() } : {})
+    : atual === 'Aprovada' ? { data_aprovacao_contrato: null } : {}
   const { error } = await supabase.from('obras').update({ status: novo, ...extra }).eq('id', obraId)
   if (error) throw error
   return novo
