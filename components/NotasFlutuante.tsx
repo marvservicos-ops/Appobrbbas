@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { usePathname } from 'next/navigation'
 import { StickyNote, X } from 'lucide-react'
 import NotasPanel from './NotasPanel'
 
@@ -8,6 +9,8 @@ const STORAGE_KEY = 'marv_notas_btn_pos'
 const BTN_SIZE = 44
 
 export default function NotasFlutuante() {
+  // Na obra em 3D o botão cobriria o mapa e o controle de andar
+  const oculto = /^\/obras\/[^/]+\/3d$/.test(usePathname())
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const dragging = useRef(false)
@@ -86,7 +89,7 @@ export default function NotasFlutuante() {
     setOpen(v => !v)
   }
 
-  if (!pos) return null
+  if (!pos || oculto) return null
 
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 640
   const drawerW = isMobile ? window.innerWidth - 16 : 600

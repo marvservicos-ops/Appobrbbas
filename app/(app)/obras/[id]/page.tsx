@@ -256,6 +256,12 @@ export default function ObraDetailPage() {
     if (carregandoAcesso || !isAdmin) return
     if (new URLSearchParams(window.location.search).get('aba') === 'equipe') setTab('equipe')
   }, [carregandoAcesso, isAdmin])
+  // Aba 3D só nas obras com desenho carregado (sem a tabela no banco, fica escondida)
+  const [tem3d, setTem3d] = useState(false)
+  useEffect(() => {
+    createClient().from('obra_3d_modelos').select('id').eq('obra_id', id).limit(1)
+      .then(({ data }) => setTem3d(!!data?.length))
+  }, [id])
   const podeEnviarEmail = Boolean(profile?.active)
   const [obra, setObra] = useState<Obra | null>(null)
   // Propostas que abriram/ligaram esta obra (só admin enxerga — RLS de propostas)
@@ -862,6 +868,11 @@ export default function ObraDetailPage() {
           {veReceita && (
             <Link href={`/obras/${id}/financeiro`} className="px-3 md:px-4 py-3 text-sm font-medium border-b-2 border-transparent text-[#64748B] hover:text-[#0F172A] whitespace-nowrap shrink-0">
               Financeiro
+            </Link>
+          )}
+          {tem3d && (
+            <Link href={`/obras/${id}/3d`} className="px-3 md:px-4 py-3 text-sm font-medium border-b-2 border-transparent text-[#64748B] hover:text-[#0F172A] whitespace-nowrap shrink-0">
+              3D
             </Link>
           )}
         </div>

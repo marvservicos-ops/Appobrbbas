@@ -1,0 +1,164 @@
+/* Obra em 3D. Tudo preso a .o3 para não mexer no resto do app. */
+.o3 { display: grid; grid-template-columns: 360px minmax(0, 1fr); height: 100%; overflow: hidden; font-size: 15px; line-height: 1.45; color: var(--txt); background: #f1f4f9 }
+.o3 { --azul:#2f5fe8; --txt:#0f172a; --sec:#51607a; --bor:#e2e8f0; --fun:#f8fafc; --fazer:#5f7fb8; --andamento:#f0a912; --pronto:#1a9e68; --interf:#e0393f }
+.o3 [hidden] { display:none!important }
+.o3 button, .o3 input, .o3 select, .o3 textarea { font:inherit; color:inherit }
+.o3 button { cursor:pointer; background:none; border:0 }
+.o3 :focus-visible { outline:2px solid var(--azul); outline-offset:2px }
+.o3 .o3-painel { background:#fff; border-right:1px solid var(--bor); overflow:auto; padding:20px; overscroll-behavior:contain }
+.o3 .o3-cena { position:relative; overflow:hidden; min-width:0; min-height:0 }
+.o3 .o3-cv { width:100%; height:100%; display:block; touch-action:none; cursor:grab }
+.o3 h1 { font-size:20px; line-height:1.25; margin:0; font-weight:650; text-wrap:balance }
+.o3 h2 { font-size:14px; font-weight:600; margin:24px 0 8px }
+.o3 header p { margin:4px 0 0; color:var(--sec) }
+.o3 .seg { display:flex; background:#eef2f7; border-radius:9px; padding:3px; gap:2px }
+.o3 .seg button { flex:1; padding:7px 10px; border-radius:7px; color:var(--sec); font-weight:500; white-space:nowrap }
+.o3 .seg button[aria-pressed=true] { background:#fff; color:var(--txt); box-shadow:0 1px 2px #0f172a22 }
+.o3 .seg span { font-weight:400; color:var(--sec); font-variant-numeric:tabular-nums }
+.o3 .o3-painel>.seg { margin:18px 0; display:grid; grid-template-columns:1fr 1fr }
+.o3 .avt { display:flex; align-items:baseline; gap:8px }
+.o3 .avt b { font-size:30px; font-weight:650; line-height:1; font-variant-numeric:tabular-nums }
+.o3 .avt span { color:var(--sec) }
+.o3 .barra { display:flex; gap:2px; height:8px; border-radius:4px; overflow:hidden; margin:12px 0 10px }
+.o3 .s-fazer { --c:var(--fazer) }
+.o3 .s-andamento { --c:var(--andamento) }
+.o3 .s-pronto { --c:var(--pronto) }
+.o3 .s-interf { --c:var(--interf) }
+.o3 .barra i { background:var(--c) }
+.o3 .leg { display:grid; grid-template-columns:1fr 1fr; gap:4px 8px }
+.o3 .leg button { display:flex; align-items:center; gap:8px; padding:7px 8px; border-radius:7px; text-align:left; white-space:nowrap; border:1px solid transparent }
+.o3 .leg b { margin-left:auto; font-weight:600; font-variant-numeric:tabular-nums }
+.o3 .leg button:hover, .o3 .lin:hover { background:var(--fun) }
+.o3 .leg button[aria-pressed=true] { border-color:var(--azul); background:#eff4ff }
+.o3 .pt { width:10px; height:10px; border-radius:50%; background:var(--c); flex:none }
+.o3 .aviso { background:#fff7e0; border-radius:8px; padding:9px 12px; margin:14px 0 0; color:#6b4a00 }
+.o3 .grupos { margin-top:16px; border-top:1px solid var(--bor) }
+.o3 details[data-g] { border-bottom:1px solid var(--bor) }
+.o3 summary { cursor:pointer; list-style:none }
+.o3 summary::-webkit-details-marker { display:none }
+.o3 .grupos summary { padding:12px 0; display:flex; font-weight:550 }
+.o3 .grupos summary span { margin-left:auto; font-weight:400; color:var(--sec); font-variant-numeric:tabular-nums }
+.o3 .grupos summary:before { content:"›"; width:16px; color:var(--sec) }
+.o3 details[open]>summary:before { transform:rotate(90deg); transform-origin:4px 55% }
+.o3 .lin { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:8px; border-radius:7px }
+.o3 .lin span { flex:1; min-width:0 }
+.o3 .lin small { display:block; color:var(--sec); font-size:13px }
+.o3 .lin em { font-style:normal; color:var(--sec); font-variant-numeric:tabular-nums }
+.o3 .vazio { color:var(--sec); padding:12px 0 }
+.o3 footer { margin-top:18px }
+.o3 footer p { color:var(--sec); font-size:13px; margin:8px 0 0 }
+.o3 .b2, .o3 .b1 { padding:9px 14px; border-radius:8px; font-weight:550; border:1px solid #cbd5e1; background:#fff }
+.o3 .b2:hover { background:var(--fun) }
+.o3 .b1 { border:0; color:#fff; background:var(--azul) }
+.o3 .b1.perigo { background:#c9282e }
+.o3 .b0 { color:var(--azul); font-weight:550; padding:9px 6px }
+.o3 .topo { display:flex; align-items:center; justify-content:space-between; margin:-8px 0 8px -6px; color:var(--sec); font-variant-numeric:tabular-nums }
+.o3 .tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px }
+.o3 .tag { padding:3px 9px; border-radius:6px; font-size:13px; font-weight:550; background:color-mix(in srgb,var(--c) 18%,#fff); color:color-mix(in srgb,var(--c) 55%,#000) }
+.o3 .tag.n { background:#eef2f7; color:#38465e; font-weight:500 }
+.o3 .mov { margin:14px 0 0; color:var(--sec) }
+.o3 .mov b { color:var(--txt) }
+.o3 .fases { display:grid; gap:6px }
+.o3 .fases button { display:flex; align-items:center; gap:12px; min-height:48px; padding:8px 12px; border-radius:9px; border:1px solid var(--bor); text-align:left; font-weight:500 }
+.o3 .fases button:hover { border-color:#94a3b8 }
+.o3 .fases i { font-style:normal; width:26px; height:26px; border-radius:50%; display:grid; place-items:center; background:#eef2f7; color:var(--sec); font-size:13px; flex:none }
+.o3 .fases [aria-pressed=true] { background:#edf9f3; border-color:#bfe5d2 }
+.o3 .fases [aria-pressed=true] i { background:var(--pronto); color:#fff }
+.o3 .fases .prox { border-color:var(--azul) }
+.o3 .xc { background:#fdeeee; border-radius:9px; padding:12px }
+.o3 .xc p { margin:4px 0 0 }
+.o3 .xc div { margin-top:10px }
+.o3 .xf { display:grid; gap:10px }
+.o3 label { display:grid; gap:4px; font-weight:500 }
+.o3 input:not([type=checkbox]), .o3 select, .o3 textarea { width:100%; padding:9px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-weight:400; font-size:16px }
+.o3 textarea { resize:vertical }
+.o3 .fotos { display:flex; flex-wrap:wrap; gap:8px }
+.o3 figure { margin:0; position:relative }
+.o3 figure img { width:88px; height:88px; object-fit:cover; border-radius:8px; display:block }
+.o3 figure button { position:absolute; top:2px; right:2px; width:28px; height:28px; border-radius:50%; background:#0f172acc; color:#fff }
+.o3 .addf { width:88px; height:88px; border:1px dashed #94a3b8; border-radius:8px; place-content:center; text-align:center; font-size:13px; color:var(--sec); cursor:pointer }
+.o3 .addf input { position:absolute; opacity:0; width:1px; height:1px; padding:0 }
+.o3 .addf:focus-within { outline:2px solid var(--azul) }
+.o3 .erro { color:#b3202a }
+.o3 .o3-ctl { position:absolute; top:14px; left:14px; right:14px; display:flex; flex-wrap:wrap; gap:8px; pointer-events:none }
+.o3 .o3-ctl>* { pointer-events:auto }
+.o3 .o3-ctl .seg { background:#fff; box-shadow:0 1px 4px #0f172a26 }
+.o3 .o3-ctl .seg [aria-pressed=true] { background:#e6edff; color:#1e46b8; box-shadow:none }
+.o3 .cx { position:relative }
+.o3 .cx>summary, .o3 .sol { background:#fff; border-radius:9px; padding:10px 14px; box-shadow:0 1px 4px #0f172a26; font-weight:500; color:var(--sec) }
+.o3 .cx>div { position:absolute; top:48px; left:0; background:#fff; border-radius:10px; box-shadow:0 6px 24px #0f172a30; padding:8px; width:240px; z-index:2 }
+.o3 .cx label { display:flex; align-items:center; gap:10px; padding:9px 8px; font-weight:400; cursor:pointer }
+.o3 .cx input { width:18px; height:18px; accent-color:var(--azul); margin:0 }
+.o3 .o3-dica { position:absolute; background:#0f172a; color:#fff; padding:5px 10px; border-radius:6px; font-size:13px; pointer-events:none; white-space:nowrap }
+.o3:not(.andar) .so-andar, .o3.andar .so-voo { display:none!important }
+.o3 .o3-cv:focus { outline:none }
+.o3 .o3-mapa { position:absolute; right:14px; bottom:14px; width:230px; background:#eef2f7; border-radius:10px; box-shadow:0 2px 10px #0f172a40; cursor:crosshair }
+.o3 .o3-ir { border:0; width:auto; font-size:15px; appearance:auto }
+.o3 .o3-mira { position:absolute; left:50%; bottom:18px; transform:translateX(-50%); display:flex; align-items:center; gap:8px; background:#0f172ae0; color:#fff; border-radius:9px; padding:10px 14px; max-width:calc(100% - 520px); min-width:200px; text-align:left }
+.o3 .o3-mira span { color:#c6d0df; white-space:nowrap }
+.o3 .o3-ponto { position:absolute; left:50%; top:50%; width:6px; height:6px; margin:-3px; border-radius:50%; background:#fff; box-shadow:0 0 0 1.5px #0f172a90; pointer-events:none }
+.o3 .o3-ajuda { position:absolute; left:50%; top:74px; transform:translateX(-50%); margin:0; background:#fff; border-radius:10px; padding:11px 16px; box-shadow:0 2px 12px #0f172a33; pointer-events:none; width:max-content; max-width:min(560px,calc(100% - 28px)); text-align:center; text-wrap:balance }
+.o3 .o3-veu { position:absolute; inset:0; background:#eef2f7; opacity:0; pointer-events:none; transition:opacity .16s }
+.o3 .o3-joy { display:none; position:absolute; left:18px; bottom:22px; width:112px; height:112px; border-radius:50%; background:#ffffffa8; box-shadow:0 1px 8px #0f172a40; touch-action:none }
+.o3 .o3-joy i { position:absolute; inset:32px; border-radius:50%; background:#2f5fe8 }
+.o3 h1, .o3 h2 { font-family: inherit }
+.o3 .fases span { min-width: 0 }
+.o3 .fases small { display: block; font-weight: 400; font-size: 13px; color: var(--sec) }
+.o3 .fases button:disabled { opacity: .6 }
+.o3 .volta { display: inline-block; color: var(--azul); font-weight: 550; padding: 9px 0; margin: -8px 0 4px }
+.o3 .msg { background: #fdeeee; color: #8f1a20; border-radius: 8px; padding: 9px 12px; margin: 12px 0 }
+.o3 .ok { color: #13734c; font-size: 13px }
+.o3 .hist { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px }
+.o3 .hist small { display: block; color: var(--sec); font-size: 13px }
+.o3 .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
+.o3 .etp { display: grid; gap: 6px }
+.o3 .etp > div { display: flex; gap: 6px }
+.o3 .etp button { flex: none; width: 44px; border-radius: 8px; border: 1px solid #cbd5e1 }
+.o3 .chk { display: flex; gap: 10px; align-items: flex-start; font-weight: 400 }
+.o3 .chk input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--azul) }
+.o3 fieldset { border: 0; padding: 0; margin: 0; min-width: 0 }
+.o3 legend { font-weight: 500; margin-bottom: 4px; padding: 0 }
+.o3 .carregando { position: absolute; inset: 0; display: grid; place-content: center; color: var(--sec); padding: 24px; text-align: center }
+.o3 .o3-ajuda b, .o3 .o3-ajuda em { font: inherit }
+.o3 .o3-ajuda em { display: none }
+@media (pointer: coarse) {
+  .o3 .o3-joy { display: block }
+  .o3 .o3-ajuda span, .o3 .o3-ajuda b { display: none }
+  .o3 .o3-ajuda em { display: inline }
+}
+/* Celular, tablet e janela estreita: desenho em cima, peças embaixo */
+@media (max-width: 1099px) {
+  .o3 { grid-template: minmax(0, 50fr) minmax(0, 50fr) / minmax(0, 1fr) }
+  .o3 .o3-cena { grid-row: 1 }
+  .o3 .o3-painel { grid-row: 2; border: 0; border-top: 1px solid var(--bor) }
+  .o3.andar { grid-template-rows: minmax(0, 1fr) 0 }
+  .o3.andar .o3-painel { display: none }
+  .o3.andar.tem { grid-template-rows: minmax(0, 50fr) minmax(0, 50fr) }
+  .o3.andar.tem .o3-painel { display: block }
+}
+@media (max-width: 767px) {
+  /* desconta a barra de cima (3.5rem) e a de baixo (4rem) do app */
+  .o3 { height: calc(100dvh - 7.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)) }
+  .o3 .o3-painel { padding: 16px }
+  .o3 .o3-mapa { width: 128px; right: 8px; bottom: 8px }
+  .o3 .o3-joy { width: 96px; height: 96px; left: 12px; bottom: 14px }
+  .o3 .o3-joy i { inset: 28px }
+  .o3 .o3-mira { bottom: 122px; max-width: calc(100% - 24px); width: max-content }
+  .o3 .o3-ajuda { top: 112px }
+  .o3 .o3-ctl > :nth-child(1), .o3 .o3-ctl > .cx { order: -1 }
+  .o3 .cx > div { left: auto; right: 0 }
+  .o3.andar .o3-ctl > * { order: 2 }
+  .o3.andar .o3-ctl > .cx { order: 3 }
+  .o3.andar .o3-ctl > :first-child { order: 0 }
+  .o3.andar .o3-ctl > .o3-ir { order: 1; width: 132px }
+  .o3 .o3-ctl { top: 8px; left: 8px; right: 8px; gap: 6px }
+  .o3 .o3-ctl .seg button { padding: 7px 9px; font-size: 14px }
+  .o3 .cx > summary, .o3 .sol { padding: 9px 11px; font-size: 14px }
+}
+.o3 .arq { display: inline-block; position: relative; cursor: pointer }
+.o3 .arq input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0 }
+.o3 .arq:focus-within { outline: 2px solid var(--azul); outline-offset: 2px }
+.o3 button:disabled { cursor: default }
+.o3 .b1:disabled, .o3 .b2:disabled { opacity: .6 }
+.o3 .o3-mira > i { flex: none }
+.o3 .hist { padding-bottom: 14px }

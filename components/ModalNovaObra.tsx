@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { X, Wrench, Settings, Plus, Pencil, Trash2, Check, Building2, Phone, Mail } from 'lucide-react'
+import Link from 'next/link'
+import { X, Box, Wrench, Settings, Plus, Pencil, Trash2, Check, Building2, Phone, Mail } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { Cliente, Obra, TipoServico, StatusObra } from '@/lib/types'
 import { mensagemErro } from '@/lib/erros'
@@ -28,6 +29,7 @@ const VINCULOS_OBRA: [tabela: string, rotulo: (n: number) => string][] = [
   ['cartao_lancamentos', n => `${n} lançamento(s) de cartão`],
   ['estoque_registros', n => `${n} registro(s) de estoque`],
   ['funcionario_alocacoes', n => `${n} alocação(ões) de funcionário`],
+  ['obra_3d_modelos', n => `${n} desenho(s) 3D`],
 ]
 
 const statusOpcoes: StatusObra[] = ['Em Orçamento', 'Aprovada', 'Em Andamento', 'Concluída', 'Não aprovada']
@@ -445,6 +447,12 @@ export default function ModalNovaObra({ onClose, onCreated, obra, onDeleted }: P
               <textarea rows={3} placeholder="Detalhes técnicos sobre a execução da obra..."
                 value={form.descricao} onChange={e => set('descricao', e.target.value)} className="field resize-none" />
             </div>
+
+            {editing && isAdmin && (
+              <Link href={`/obras/${obra.id}/3d`} className="inline-flex items-center gap-1.5 text-sm font-medium text-[#4F7CFF] hover:underline">
+                <Box size={14} /> Desenho 3D da obra: carregar ou trocar
+              </Link>
+            )}
 
             {error && <p className="text-sm text-red-500 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</p>}
 
