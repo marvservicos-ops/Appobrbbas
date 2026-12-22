@@ -27,7 +27,7 @@ function formatDate(d?: string) {
 }
 
 function isAtrasada(obra: Obra): boolean {
-  if (obra.status === 'Concluída' || !obra.previsao_termino) return false
+  if (obra.status === 'Concluída' || obra.status === 'Não aprovada' || !obra.previsao_termino) return false
   // Atrasada só a partir do dia seguinte ao término (comparação por data local)
   return obra.previsao_termino.slice(0, 10) < hojeLocal()
 }
@@ -37,13 +37,18 @@ const GRUPOS: { status: StatusObra; label: string; dot: string }[] = [
   { status: 'Aprovada', label: 'Aprovadas', dot: 'bg-violet-500' },
   { status: 'Em Orçamento', label: 'Em orçamento', dot: 'bg-slate-400' },
   { status: 'Concluída', label: 'Concluídas', dot: 'bg-emerald-500' },
+  { status: 'Não aprovada', label: 'Não aprovadas (proposta recusada)', dot: 'bg-rose-400' },
 ]
+
+// Concluídas e não aprovadas começam recolhidas (também para quem já tinha preferência salva)
+const RECOLHIDO_PADRAO: Partial<Record<StatusObra, boolean>> = { 'Concluída': true, 'Não aprovada': true }
 
 // Atrasadas primeiro, depois término mais próximo; concluídas: término mais recente primeiro
 function ordenar(lista: Obra[], status: StatusObra): Obra[] {
   const t = (o: Obra) => (o.previsao_termino ? parseData(o.previsao_termino).getTime() : null)
   return [...lista].sort((a, b) => {
     if (status === 'Concluída') return (t(b) ?? 0) - (t(a) ?? 0)
+    if (status === 'Não aprovada') return (b.updated_at ?? '').localeCompare(a.updated_at ?? '')
     const atrasoA = isAtrasada(a) ? 0 : 1
     const atrasoB = isAtrasada(b) ? 0 : 1
     if (atrasoA !== atrasoB) return atrasoA - atrasoB
@@ -63,7 +68,7 @@ export default function ObrasPage() {
   const [menuObraId, setMenuObraId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [erroCarregar, setErroCarregar] = useState<string | null>(null)
-  const [recolhidos, setRecolhidos] = useState<Record<string, boolean>>({ 'Concluída': true })
+  const [recolhidos, setRecolhidos] = useState<Record<string, boolean>>({ ...RECOLHIDO_PADRAO })
 
   async function load() {
     setLoading(true)
@@ -93,7 +98,7 @@ export default function ObrasPage() {
 
   function toggleGrupo(status: StatusObra) {
     setRecolhidos(prev => {
-      const next = { ...prev, [status]: !prev[status] }
+      const next = { ...prev, [status]: !(prev[status] ?? RECOLHIDO_PADRAO[status] ?? false) }
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)) } catch {}
       return next
     })
@@ -275,7 +280,8 @@ export default function ObrasPage() {
             {GRUPOS.map(g => {
               const lista = ordenar(filtered.filter(o => o.status === g.status), g.status)
               if (search && lista.length === 0) return null
-              const recolhido = !search && !!recolhidos[g.status]
+              if (g.status === 'Não aprovada' && lista.length === 0) return null
+              const recolhido = !search && !!(recolhidos[g.status] ?? RECOLHIDO_PADRAO[g.status])
               const atrasadas = lista.filter(isAtrasada).length
 
               return (

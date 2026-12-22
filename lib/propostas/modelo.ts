@@ -29,6 +29,7 @@ export interface Proposta {
 
   empresa_id: string | null  // cliente master (ex.: Globo)
   cliente_id: string | null  // gestor / contato dentro do cliente
+  obra_id: string | null     // obra aberta (em orçamento) por esta proposta; revisões compartilham
   cliente_nome: string
   cliente_contato_nome: string
   cliente_contato_cargo: string
@@ -335,6 +336,7 @@ export function novaProposta(modelo: ModeloProposta, numero: string, dataEmissao
     incluir_capa_contracapa: pd.incluir_capa_contracapa,
     empresa_id: null,
     cliente_id: null,
+    obra_id: null,
     cliente_nome: '',
     cliente_contato_nome: '',
     cliente_contato_cargo: '',
@@ -522,6 +524,7 @@ export function normalizarProposta(row: any): Proposta {
   p.datasheet_url = row?.datasheet_url ?? null
   p.cliente_id = row?.cliente_id ?? null
   p.empresa_id = row?.empresa_id ?? null
+  p.obra_id = row?.obra_id ?? null
   p.tipo = tipo
   p.modelo = modelo
   p.elaboradores = Array.isArray(row?.elaboradores) ? row.elaboradores.map((e: any) => ({ nome: String(e?.nome ?? ''), detalhe: String(e?.detalhe ?? '') })) : []
@@ -559,6 +562,7 @@ export function paraGravar(p: Proposta) {
     ...resto,
     cliente_id: p.cliente_id || null,
     empresa_id: p.empresa_id || null,
+    obra_id: p.obra_id || null,
     foto_equipamento_url: null,
     fotos: p.fotos.filter(f => f.url).map(f => ({ url: f.url, legenda: f.legenda.trim() })),
     secoes_livres: p.secoes_livres.map(x => ({ titulo: x.titulo.trim(), texto: x.texto.trim() })).filter(x => x.titulo || x.texto),

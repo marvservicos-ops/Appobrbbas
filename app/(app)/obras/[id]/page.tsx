@@ -258,6 +258,8 @@ export default function ObraDetailPage() {
   }, [carregandoAcesso, isAdmin])
   const podeEnviarEmail = Boolean(profile?.active)
   const [obra, setObra] = useState<Obra | null>(null)
+  // Propostas que abriram/ligaram esta obra (só admin enxerga — RLS de propostas)
+  const [propostasObra, setPropostasObra] = useState<{ id: string; numero: string; revisao: number; status: string }[]>([])
   const [etapas, setEtapas] = useState<CronogramaEtapa[]>([])
   const [docs, setDocs] = useState<Documento[]>([])
   const [pastas, setPastas] = useState<DocPasta[]>([])
@@ -415,6 +417,8 @@ export default function ObraDetailPage() {
       supabase.from('email_templates').select('id, nome, assunto, corpo, destinatario_tipo').order('nome'),
     ])
     if (obraRes.data) setObra(obraRes.data as Obra)
+    supabase.from('propostas').select('id, numero, revisao, status').eq('obra_id', id).order('revisao', { ascending: false })
+      .then(({ data }) => setPropostasObra((data ?? []) as { id: string; numero: string; revisao: number; status: string }[]))
     if (etapasRes.data) setEtapas(etapasRes.data as CronogramaEtapa[])
     if (docsRes.data) setDocs(docsRes.data as Documento[])
     if (pastasRes.data) setPastas(pastasRes.data as DocPasta[])
@@ -887,15 +891,17 @@ export default function ObraDetailPage() {
                         obra.status === 'Em Orçamento' ? '#f1f5f9' :
                         obra.status === 'Aprovada' ? '#f5f3ff' :
                         obra.status === 'Em Andamento' ? '#eff6ff' :
+                        obra.status === 'Não aprovada' ? '#fff1f2' :
                         '#f0fdf4',
                       color:
                         obra.status === 'Em Orçamento' ? '#475569' :
                         obra.status === 'Aprovada' ? '#6d28d9' :
                         obra.status === 'Em Andamento' ? '#1d4ed8' :
+                        obra.status === 'Não aprovada' ? '#be123c' :
                         '#065f46',
                     }}
                   >
-                    {(['Em Orçamento', 'Aprovada', 'Em Andamento', 'Concluída'] as const).map(s => (
+                    {(['Em Orçamento', 'Aprovada', 'Em Andamento', 'Concluída', 'Não aprovada'] as const).map(s => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
@@ -909,6 +915,18 @@ export default function ObraDetailPage() {
                   <InfoRow icon={<Calendar size={14} />} label="Previsão Término" value={formatDate(obra.previsao_termino)} />
                   <InfoRow icon={<MapPin size={14} />} label="Endereço" value={obra.endereco} />
                   {obra.pavimento && <InfoRow icon={<MapPin size={14} />} label="Pavimento" value={obra.pavimento} />}
+                  {propostasObra.length > 0 && (
+                    <div>
+                      <div className="flex items-center gap-1.5 text-xs text-[#64748B] mb-0.5">
+                        <span className="text-[#94A3B8]"><FileText size={14} /></span>
+                        Proposta comercial
+                      </div>
+                      <Link href={`/propostas/${propostasObra[0].id}`} className="text-sm font-medium text-[#2C5A8A] hover:underline">
+                        {propostasObra[0].numero} · Rev. {String(propostasObra[0].revisao ?? 0).padStart(2, '0')}
+                      </Link>
+                      {propostasObra.length > 1 && <span className="text-xs text-[#94A3B8]"> ({propostasObra.length} versões)</span>}
+                    </div>
+                  )}
                 </div>
 
                 {/* Contatos do Projeto */}

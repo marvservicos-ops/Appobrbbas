@@ -12,7 +12,7 @@ interface Props {
   obra?: Obra
 }
 
-const statusOpcoes: StatusObra[] = ['Em Orçamento', 'Aprovada', 'Em Andamento', 'Concluída']
+const statusOpcoes: StatusObra[] = ['Em Orçamento', 'Aprovada', 'Em Andamento', 'Concluída', 'Não aprovada']
 
 // ─── Painel de gerenciamento de tipos de serviço ────────────────────────────
 function PainelTipos({ onClose }: { onClose: () => void }) {

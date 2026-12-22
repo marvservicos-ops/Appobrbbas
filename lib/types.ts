@@ -1,4 +1,4 @@
-export type StatusObra = 'Em Orçamento' | 'Aprovada' | 'Em Andamento' | 'Concluída'
+export type StatusObra = 'Em Orçamento' | 'Aprovada' | 'Em Andamento' | 'Concluída' | 'Não aprovada'
 export interface TipoServico {
   id: string
   nome: string

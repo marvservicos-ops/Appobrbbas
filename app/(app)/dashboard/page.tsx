@@ -60,6 +60,7 @@ const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
   'Aprovada':     { bg: '#ECFDF5', text: '#10B981' },
   'Em Orçamento': { bg: '#FFFBEB', text: '#F59E0B' },
   'Concluída':    { bg: '#F1F5F9', text: '#64748B' },
+  'Não aprovada': { bg: '#FFF1F2', text: '#BE123C' },
 }
 
 export default function DashboardPage() {

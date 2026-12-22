@@ -59,8 +59,9 @@ export function CamposDestino({ valor, obras, manutencoes, categorias, onChange,
 }) {
   const { destino } = valor
   // Obras em andamento primeiro; concluídas continuam escolhíveis (gasto atrasado)
-  const ativas = obras.filter(o => o.status !== 'Concluída')
-  const concluidas = obras.filter(o => o.status === 'Concluída')
+  const encerrada = (s: string | null) => s === 'Concluída' || s === 'Não aprovada'
+  const ativas = obras.filter(o => !encerrada(o.status))
+  const concluidas = obras.filter(o => encerrada(o.status))
   const manutOrdenadas = ordenarManutencoes(manutencoes)
   const manutAtivas = manutOrdenadas.filter(m => m.ativo)
   const manutEncerradas = manutOrdenadas.filter(m => !m.ativo)

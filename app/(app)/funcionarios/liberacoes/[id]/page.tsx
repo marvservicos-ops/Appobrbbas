@@ -375,7 +375,8 @@ function EditorLiberacao() {
 
   if (loading) return <div><Topbar /><div className="flex justify-center py-20"><Loader2 className="animate-spin text-[#4F7CFF]" /></div></div>
 
-  const obrasOrdenadas = [...obras].sort((a, b) => Number(a.status === 'Concluída') - Number(b.status === 'Concluída') || a.titulo.localeCompare(b.titulo))
+  const encerrada = (s: string) => s === 'Concluída' || s === 'Não aprovada'
+  const obrasOrdenadas = [...obras].sort((a, b) => Number(encerrada(a.status)) - Number(encerrada(b.status)) || a.titulo.localeCompare(b.titulo))
 
   return (
     <div>
@@ -418,7 +419,7 @@ function EditorLiberacao() {
           {f.modoLocal === 'obra' ? (
             <select className="field" value={f.obra_id} onChange={e => escolherObra(e.target.value)}>
               <option value="">Escolha a obra…</option>
-              {obrasOrdenadas.map(o => <option key={o.id} value={o.id}>{o.titulo}{o.status === 'Concluída' ? ' (concluída)' : ''}</option>)}
+              {obrasOrdenadas.map(o => <option key={o.id} value={o.id}>{o.titulo}{o.status === 'Concluída' ? ' (concluída)' : o.status === 'Não aprovada' ? ' (não aprovada)' : ''}</option>)}
             </select>
           ) : f.modoLocal === 'manutencao' ? (
             <select className="field" value={f.contrato_manutencao_id} onChange={e => escolherManutencao(e.target.value)}>

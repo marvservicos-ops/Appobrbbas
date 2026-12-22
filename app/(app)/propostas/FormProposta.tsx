@@ -15,7 +15,11 @@ import {
   trocarModelo, valorPorExtenso,
   type Elaborador, type FotoProposta, type ItemParque, type ItemPreco, type Proposta, type SecaoLivre, type StatusProposta,
 } from '@/lib/propostas/modelo'
-import { criarRevisao, duplicarProposta, enviarAnexo, excluirProposta, salvarProposta, urlAssinada } from '@/lib/propostas/acoes'
+import {
+  criarObraDaProposta, criarRevisao, duplicarProposta, enviarAnexo, excluirObraRecemCriada, excluirProposta, listarObras, listarTiposServico,
+  salvarProposta, sincronizarObra, tipoSugerido, urlAssinada, type ObraOpcao,
+} from '@/lib/propostas/acoes'
+import StatusChip from '@/components/StatusChip'
 import { exportarProposta, type Formato } from '@/lib/propostas/exportar'
 
 type EmpresaOpcao = { id: string; razao_social: string; apelido: string | null; endereco: string | null; cidade: string | null; estado: string | null; cep: string | null }
@@ -409,6 +413,11 @@ export default function FormProposta({ inicial }: { inicial: Proposta }) {
   const [empresas, setEmpresas] = useState<EmpresaOpcao[]>([])
   const [contatos, setContatos] = useState<ContatoOpcao[]>([])
   const [novoGestor, setNovoGestor] = useState<{ nome: string; telefone: string; email: string } | null>(null)
+  // Obra: proposta nova abre uma obra em orçamento ao salvar (menos contrato PMOC, que é recorrente)
+  const [obras, setObras] = useState<ObraOpcao[]>([])
+  const [tiposServico, setTiposServico] = useState<string[]>([])
+  const [abrirObra, setAbrirObra] = useState(() => !inicial.id && !inicial.obra_id && inicial.modelo !== 'pmoc')
+  const [tipoServico, setTipoServico] = useState('')
 
   const contrato = p.tipo === 'contrato_manutencao'
   const total = useMemo(() => calcularTotal(p.itens_preco), [p.itens_preco])
@@ -422,6 +431,15 @@ export default function FormProposta({ inicial }: { inicial: Proposta }) {
       .then(({ data }) => setEmpresas((data ?? []) as EmpresaOpcao[]))
     sb.from('clientes').select('id,nome,email,telefone,tipo,empresa_id').order('nome')
       .then(({ data }) => setContatos((data ?? []) as ContatoOpcao[]))
+    listarObras().then(setObras).catch(() => undefined)
+    listarTiposServico().then(setTiposServico).catch(() => undefined)
+    // Duplicata: chega com ?abrirObra=1 para abrir a obra dela no primeiro salvamento
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('abrirObra') === '1') {
+      if (!inicial.obra_id) setAbrirObra(true)
+      router.replace(window.location.pathname)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Aviso ao sair com alterações não salvas
@@ -511,16 +529,45 @@ export default function FormProposta({ inicial }: { inicial: Proposta }) {
     if (!p.assunto.trim()) { setErro('Informe o assunto da proposta (vira o título do documento).'); setAbertas(a => ({ ...a, 1: true })); return null }
     if (!p.cliente_nome.trim()) { setErro('Informe o cliente (razão social ou nome do edifício).'); setAbertas(a => ({ ...a, 2: true })); return null }
     setOcupado('salvar')
+    const anterior = JSON.parse(salvo) as Proposta
+    let criada: string | null = null
     try {
-      const r = await salvarProposta(p)
+      let aSalvar = p
+      if (abrirObra && !p.obra_id) {
+        criada = await criarObraDaProposta(p, tipoServicoObra)
+        aSalvar = { ...p, obra_id: criada }
+      }
+      const r = await salvarProposta(aSalvar)
+      let msg = criada ? 'Proposta salva e obra aberta.' : 'Proposta salva.'
+      if (aSalvar.obra_id && !r.obra_id) {
+        // Banco ainda sem a coluna obra_id: desfaz a obra recém-aberta e avisa
+        if (criada) await excluirObraRecemCriada(criada).catch(() => undefined)
+        criada = null
+        msg = 'Proposta salva, mas sem ligar à obra — rode a migration 2026_12_23_propostas_obras.sql no Supabase.'
+      }
+      // Status da proposta → obra (aprovada, recusada, reaberta)
+      const mudouStatus = anterior.status !== r.status
+      const ligouAgora = !!r.obra_id && r.obra_id !== anterior.obra_id
+      if (r.obra_id && !criada && (mudouStatus || (ligouAgora && (r.status === 'aprovada' || r.status === 'recusada')))) {
+        try {
+          const novo = await sincronizarObra(r.obra_id, r.id!, r.status)
+          if (novo) msg += ` A obra passou para "${novo}".`
+        } catch {
+          msg += ' Não foi possível atualizar o status da obra — ajuste na tela da obra.'
+        }
+      }
+      if (r.obra_id) setAbrirObra(false)
       setP(r)
       setSalvo(JSON.stringify(r))
+      if (r.obra_id) listarObras().then(setObras).catch(() => undefined)
       if (!inicial.id) router.replace(`/propostas/${r.id}`)
-      setAviso('Proposta salva.')
+      if (aSalvar.obra_id && !r.obra_id) setErro(msg)
+      else setAviso(msg)
       return r
     } catch (e) {
+      if (criada) await excluirObraRecemCriada(criada).catch(() => undefined)
       const msg = mensagemErro(e as Error, 'Não foi possível salvar')
-      setErro(/column|coluna|schema cache/i.test(msg) ? `${msg} — rode a migration 2026_12_22_propostas_modelos_gestores.sql no Supabase.` : msg)
+      setErro(/column|coluna|schema cache|obra_id|check constraint|violates/i.test(msg) ? `${msg} — rode no Supabase as migrations pendentes (a mais recente é 2026_12_23_propostas_obras.sql).` : msg)
       return null
     } finally {
       setOcupado(null)
@@ -529,7 +576,7 @@ export default function FormProposta({ inicial }: { inicial: Proposta }) {
 
   async function exportar(formato: Formato) {
     let id = p.id
-    if (!id || sujo) {
+    if (!id || sujo || (abrirObra && !p.obra_id)) {
       const r = await salvar()
       if (!r) return
       id = r.id
@@ -552,7 +599,8 @@ export default function FormProposta({ inicial }: { inicial: Proposta }) {
     setOcupado(tipo)
     try {
       const novoId = tipo === 'revisao' ? await criarRevisao(p.id) : await duplicarProposta(p.id)
-      router.push(`/propostas/${novoId}`)
+      // Revisão fica na mesma obra; duplicata abre a obra dela ao salvar
+      router.push(`/propostas/${novoId}${tipo === 'duplicar' && (p.obra_id || p.modelo !== 'pmoc') ? '?abrirObra=1' : ''}`)
     } catch (e) {
       setErro(mensagemErro(e as Error, 'Não foi possível copiar'))
       setOcupado(null)
@@ -576,6 +624,21 @@ export default function FormProposta({ inicial }: { inicial: Proposta }) {
     set('parque_equipamentos', p.parque_equipamentos.map((it, k) => (k === i ? { ...it, [campo]: v } : it)))
   const setElab = (i: number, campo: keyof Elaborador, v: string) =>
     set('elaboradores', p.elaboradores.map((e, k) => (k === i ? { ...e, [campo]: v } : e)))
+
+  const tipoServicoObra = tipoServico || tipoSugerido(p.modelo, tiposServico)
+  const obraLigada = obras.find(o => o.id === p.obra_id) ?? null
+  const obraSalva = useMemo(() => (JSON.parse(salvo) as Proposta).obra_id, [salvo])
+  // Obras que ainda podem receber a proposta; as do mesmo gestor primeiro
+  const obrasOpcoes = useMemo(() => {
+    const ativas = obras.filter(o => o.id === p.obra_id || (o.status !== 'Concluída' && o.status !== 'Não aprovada'))
+    const doGestor = (o: ObraOpcao) => !!p.cliente_id && (o.gestor_id === p.cliente_id || o.comprador_id === p.cliente_id || o.cliente_id === p.cliente_id)
+    return [...ativas.filter(doGestor), ...ativas.filter(o => !doGestor(o))]
+  }, [obras, p.obra_id, p.cliente_id])
+  const escolhaObra = abrirObra && !p.obra_id ? '__nova' : (p.obra_id ?? '')
+  function escolherObra(v: string) {
+    setAbrirObra(v === '__nova')
+    set('obra_id', v && v !== '__nova' ? v : null)
+  }
 
   const pd = MODELOS[p.modelo]
   const elabFaltando = ELABORADORES_PADRAO.filter(e => !p.elaboradores.some(x => x.nome === e.nome))
@@ -607,7 +670,7 @@ export default function FormProposta({ inicial }: { inicial: Proposta }) {
         <Secao n={1} titulo="Modelo & identificação" sub={`${pd.rotulo} · ${STATUS_LABEL[p.status]}`} aberta={abertas[1]} alternar={() => alternar(1)}>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Modelo de proposta">
             {ORDEM_MODELOS.map(m => (
-              <button key={m} type="button" role="radio" aria-checked={p.modelo === m} onClick={() => setP(a => trocarModelo(a, m))}
+              <button key={m} type="button" role="radio" aria-checked={p.modelo === m} onClick={() => { setP(a => trocarModelo(a, m)); if (!p.id && !p.obra_id) setAbrirObra(m !== 'pmoc') }}
                 className={`px-4 py-3 rounded-lg border-2 text-left transition-colors ${p.modelo === m ? 'border-[#0A1A2F] bg-[#F3F4F6]' : 'border-[#E2E8F0] hover:border-[#CBD5E1]'}`}>
                 <span className="block text-sm font-semibold text-[#0F172A]">{MODELOS[m].rotulo}</span>
                 <span className="block text-xs text-[#64748B]">{MODELOS[m].descricao}</span>
@@ -683,6 +746,34 @@ export default function FormProposta({ inicial }: { inicial: Proposta }) {
             <Campo rotulo="Local de execução (unidade / prédio / pavimento)"><input className="field" value={p.unidade_nome} onChange={e => set('unidade_nome', e.target.value)} placeholder="EG-CC26 · Portaria 01 · Garita de segurança" /></Campo>
             <Campo rotulo={contrato ? 'Escopo / áreas atendidas' : 'Setor / equipamento alvo'}><input className="field" value={p.setor_alvo} onChange={e => set('setor_alvo', e.target.value)} placeholder={contrato ? 'CAG, VRF e splits dos pavimentos' : 'Opcional — ex.: Casa de máquinas · Self Carrier'} /></Campo>
             <Campo rotulo="Endereço completo" className="md:col-span-2"><input className="field" value={p.endereco_local} onChange={e => set('endereco_local', e.target.value)} placeholder="Estrada dos Bandeirantes, 6700 — Curicica · Rio de Janeiro — RJ" /></Campo>
+          </div>
+          <div className="pt-2 border-t border-[#F1F5F9] space-y-2">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <Campo rotulo="Obra desta proposta" dica={p.obra_id ? 'As revisões desta proposta ficam na mesma obra. Aprovar ou recusar aqui atualiza o status da obra.' : 'A obra é aberta "Em orçamento" ao salvar e acompanha o status da proposta.'}>
+                <select className="field" value={escolhaObra} onChange={e => escolherObra(e.target.value)}>
+                  {!p.obra_id && <option value="__nova">+ Abrir obra nova em orçamento ao salvar</option>}
+                  <option value="">— Não ligar a uma obra —</option>
+                  {obrasOpcoes.length > 0 && (
+                    <optgroup label="Ligar a uma obra existente">
+                      {obrasOpcoes.map(o => <option key={o.id} value={o.id}>{o.titulo} · {o.status}</option>)}
+                    </optgroup>
+                  )}
+                </select>
+              </Campo>
+              {escolhaObra === '__nova' && tiposServico.length > 0 && (
+                <Campo rotulo="Tipo de serviço da obra">
+                  <select className="field" value={tipoServicoObra} onChange={e => setTipoServico(e.target.value)}>
+                    {tiposServico.map(t => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </Campo>
+              )}
+              {obraLigada && p.obra_id === obraSalva && (
+                <div className="flex items-center gap-2 md:pt-5">
+                  <StatusChip status={obraLigada.status} />
+                  <Link href={`/obras/${obraLigada.id}`} className="text-sm font-medium text-[#2C5A8A] hover:underline">Abrir a obra →</Link>
+                </div>
+              )}
+            </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <UploadFoto rotulo="Foto principal do local (opcional)" campo="local" path={p.foto_local_url} onChange={v => set('foto_local_url', v)} />
