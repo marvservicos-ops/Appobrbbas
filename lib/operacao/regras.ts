@@ -7,12 +7,15 @@ export interface Campo { id: string; nome: string; un: string; min?: number | nu
 export interface Planta {
   id: string; contrato_id: string; nome: string; desenho_path: string | null
   intervalo_min: number; hora_inicio: string | null; hora_fim: string | null
+  // Só existem depois da migração 2026_12_27_operacao_simulacao.sql
+  volume_agua?: number | null; tarifa?: number | null
 }
 export interface Equip {
   id: string; planta_id: string; chave: string; grupo: Grupo; nome: string
   marca: string | null; modelo: string | null; serie: string | null; capacidade: string | null
   atende: string | null; dados: string | null; liga: string[]; par: string | null
   vazao: number | null; campos: Campo[]; ativo: boolean; ordem: number
+  consumo?: number | null
 }
 export interface Leitura { estado: Estado; valores?: Record<string, number> }
 export type Leituras = Record<string, Leitura>
@@ -150,6 +153,7 @@ export function lerArquivoPlanta(texto: string): ArquivoPlanta {
     chaves.add(chave)
     return { chave, nome, grupo: e.grupo as Grupo, marca: t(e.marca), modelo: t(e.modelo), serie: t(e.serie), capacidade: t(e.capacidade), atende: t(e.atende), dados: t(e.dados),
       liga: Array.isArray(e.liga) ? e.liga.filter((x: unknown) => typeof x === 'string') : [], par: t(e.par), vazao: typeof e.vazao === 'number' && e.vazao > 0 ? e.vazao : null,
+      consumo: typeof e.consumo === 'number' && e.consumo > 0 ? e.consumo : null,
       campos: Array.isArray(e.campos) ? e.campos.filter((c: any) => t(c?.id) && t(c?.nome)).map((c: any) => ({ id: c.id, nome: c.nome, un: t(c.un) ?? '', min: c.min ?? null, max: c.max ?? null })) : [] }
   })
   return { nome: t(d.nome) ?? 'Planta', equipamentos, desenho: t(d.desenho) }

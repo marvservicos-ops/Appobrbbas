@@ -3,7 +3,7 @@
 // Acompanhamento da planta no escritório: como está agora, o 3D e as leituras do dia.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { ChevronLeft, ChevronRight, Settings, Stethoscope } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Settings, SlidersHorizontal, Stethoscope } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useAccess } from '@/lib/useAccess'
 import { hojeLocal, parseData, somarDias, formatarData } from '@/lib/datas'
@@ -15,6 +15,7 @@ import ConfigurarOperacao, { ImportarPlanta } from './ConfigurarOperacao'
 
 const Planta3D = dynamic(() => import('./Planta3D'), { ssr: false })
 const Diagnostico = dynamic(() => import('./Diagnostico'), { ssr: false })
+const Simulacao = dynamic(() => import('./Simulacao'), { ssr: false })
 const CHIP: Record<Estado, string> = { ligado: 'bg-[#D7F2E3] text-[#0B5E37]', desligado: 'bg-[#E8ECF1] text-[#3F4B5A]', falha: 'bg-[#FEE2E2] text-[#8F1A12]' }
 const Chip = ({ e, grupo }: { e: Estado; grupo?: Equip['grupo'] }) => <span className={`inline-block rounded-md px-2 py-0.5 text-sm font-medium whitespace-nowrap ${CHIP[e]}`}>{nomeEstado(e, grupo)}</span>
 
@@ -29,7 +30,7 @@ export default function AbaOperacao({ contratoId }: { contratoId: string }) {
   const [rondas, setRondas] = useState<Ronda[] | null>(null)
   const [erro, setErro] = useState('')
   const [semMigracao, setSemMigracao] = useState(false)
-  const [tela, setTela] = useState<'ver' | 'nova' | 'config' | 'diagnostico' | Ronda>('ver')
+  const [tela, setTela] = useState<'ver' | 'nova' | 'config' | 'diagnostico' | 'simulacao' | Ronda>('ver')
   const [sel, setSel] = useState<string | null>(null)
   const [aberta, setAberta] = useState<string | null>(null)
   const pedido = useRef(0)
@@ -105,6 +106,7 @@ export default function AbaOperacao({ contratoId }: { contratoId: string }) {
   if (tela === 'config') return <ConfigurarOperacao planta={planta} equips={equips} contratoId={contratoId} onVoltar={() => setTela('ver')}
     onMudou={async id => { await carregarPlantas(); if (id !== undefined) { setPlantaId(id); setTela('ver') } await carregar() }} />
   if (tela === 'diagnostico') return <Diagnostico key={planta.id} planta={planta} equips={equips} leituras={ultima?.leituras ?? null} onVoltar={() => setTela('ver')} />
+  if (tela === 'simulacao') return <Simulacao key={planta.id} planta={planta} equips={equips} ultima={ultima} onVoltar={() => setTela('ver')} />
   if (tela !== 'ver') return (
     <div className="card max-w-3xl">
       <h2 className="font-syne font-bold text-lg text-[#0F172A] mb-4">{tela === 'nova' ? 'Nova leitura' : `Corrigir leitura de ${formatarData(tela.feita_em)}, ${horaDe(tela.feita_em)}`}</h2>
@@ -129,6 +131,7 @@ export default function AbaOperacao({ contratoId }: { contratoId: string }) {
         <div className="flex flex-wrap gap-2">
           <button className="btn-primary" onClick={() => setTela('nova')} disabled={!ativos.length}>Lançar leitura</button>
           <button className="btn-secondary" onClick={() => setTela('diagnostico')} disabled={!ativos.length}><Stethoscope size={16} aria-hidden /> Diagnosticar falha</button>
+          <button className="btn-secondary" onClick={() => setTela('simulacao')} disabled={!ativos.length}><SlidersHorizontal size={16} aria-hidden /> Simular</button>
           {isAdmin && <button className="btn-secondary" onClick={() => setTela('config')}><Settings size={16} aria-hidden /> Configurar</button>}
         </div>
       </div>

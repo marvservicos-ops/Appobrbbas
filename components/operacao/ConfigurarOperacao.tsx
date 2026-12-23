@@ -10,6 +10,9 @@ import { CAMPOS_CHILLER, GRUPOS, lerArquivoPlanta, type ArquivoPlanta, type Camp
 
 const BUCKET = 'operacao'
 const erroDe = (e: unknown, ctx: string) => e instanceof Error && !('code' in e) && !('statusCode' in e) ? e.message : mensagemErro(e as Error, ctx)
+/** As colunas da simulação só existem depois da migração 2026_12_27; sem ela, o resto continua funcionando. */
+const temSimulacao = (p: object) => 'tarifa' in p
+const paraBanco = <T extends { consumo?: number | null }>(e: T, sim: boolean) => { const { consumo, ...resto } = e; return sim ? { ...resto, consumo } : resto }
 async function guardarDesenho(plantaId: string, html: string) {
   const path = `${plantaId}/${crypto.randomUUID()}.html`
   const { error } = await createClient().storage.from(BUCKET).upload(path, new Blob([html], { type: 'text/html' }), { contentType: 'text/html' })
@@ -38,10 +41,10 @@ export function ImportarPlanta({ contratoId, onPronto }: { contratoId: string; o
   const [nome, setNome] = useState(''), [erro, setErro] = useState('')
   async function criar(a: Omit<ArquivoPlanta, 'nome'> & { nome: string }) {
     const sb = createClient()
-    const { data, error } = await sb.from('operacao_plantas').insert({ contrato_id: contratoId, nome: a.nome }).select('id').single()
+    const { data, error } = await sb.from('operacao_plantas').insert({ contrato_id: contratoId, nome: a.nome }).select('*').single()
     if (error) throw error
     try {
-      if (a.equipamentos.length) { const r = await sb.from('operacao_equipamentos').insert(a.equipamentos.map((e, i) => ({ ...e, planta_id: data.id, ordem: i }))); if (r.error) throw r.error }
+      if (a.equipamentos.length) { const r = await sb.from('operacao_equipamentos').insert(a.equipamentos.map((e, i) => ({ ...paraBanco(e, temSimulacao(data)), planta_id: data.id, ordem: i }))); if (r.error) throw r.error }
       if (a.desenho) { const p = await guardarDesenho(data.id, a.desenho), r = await sb.from('operacao_plantas').update({ desenho_path: p }).eq('id', data.id); if (r.error) throw r.error }
     } catch (e) { await sb.from('operacao_plantas').delete().eq('id', data.id); throw e }
     await onPronto(data.id)
@@ -65,7 +68,7 @@ const numTexto = (n: number | null | undefined) => n == null ? '' : String(n).re
 function EditarEquip({ planta, equip, equips, onFechar, onSalvo }: { planta: Planta; equip: Equip | null; equips: Equip[]; onFechar: () => void; onSalvo: () => Promise<void> }) {
   const [f, setF] = useState(() => ({
     nome: equip?.nome ?? '', grupo: (equip?.grupo ?? 'chiller') as Grupo, marca: equip?.marca ?? '', modelo: equip?.modelo ?? '', serie: equip?.serie ?? '', capacidade: equip?.capacidade ?? '',
-    atende: equip?.atende ?? '', dados: equip?.dados ?? '', vazao: numTexto(equip?.vazao), liga: equip?.liga ?? [], par: equip?.par ?? '', ativo: equip?.ativo ?? true,
+    atende: equip?.atende ?? '', dados: equip?.dados ?? '', vazao: numTexto(equip?.vazao), consumo: numTexto(equip?.consumo), liga: equip?.liga ?? [], par: equip?.par ?? '', ativo: equip?.ativo ?? true,
   }))
   const [campos, setCampos] = useState(() => (equip?.campos ?? CAMPOS_CHILLER).map(c => ({ id: c.id, nome: c.nome, un: c.un, min: numTexto(c.min), max: numTexto(c.max) })))
   const [erro, setErro] = useState(''), [salvando, setSalvando] = useState(false)
@@ -78,6 +81,8 @@ function EditarEquip({ planta, equip, equips, onFechar, onSalvo }: { planta: Pla
     if (!f.nome.trim()) { setErro('Informe o nome.'); return }
     const vazao = f.vazao.trim() ? parseNumeroBR(f.vazao) : null
     if (vazao != null && !(vazao > 0)) { setErro('Confira a vazão.'); return }
+    const consumo = f.consumo.trim() ? parseNumeroBR(f.consumo) : null
+    if (consumo != null && !(consumo > 0)) { setErro('Confira o consumo.'); return }
     const cs: Campo[] = []
     for (const c of campos) {
       if (!c.nome.trim()) { setErro('Dê um nome para cada leitura, ou remova a que não usa.'); return }
@@ -86,7 +91,7 @@ function EditarEquip({ planta, equip, equips, onFechar, onSalvo }: { planta: Pla
       cs.push({ id: c.id, nome: c.nome.trim(), un: c.un.trim(), min, max })
     }
     const n = (s: string) => s.trim() || null
-    const dados = { nome: f.nome.trim(), grupo: f.grupo, marca: n(f.marca), modelo: n(f.modelo), serie: n(f.serie), capacidade: n(f.capacidade), atende: n(f.atende), dados: n(f.dados), vazao: f.grupo === 'chiller' ? vazao : null, liga: bomba ? f.liga : [], par: bomba && f.par ? f.par : null, campos: cs, ativo: f.ativo }
+    const dados = { nome: f.nome.trim(), grupo: f.grupo, marca: n(f.marca), modelo: n(f.modelo), serie: n(f.serie), capacidade: n(f.capacidade), atende: n(f.atende), dados: n(f.dados), vazao: f.grupo === 'chiller' ? vazao : null, liga: bomba ? f.liga : [], par: bomba && f.par ? f.par : null, campos: cs, ativo: f.ativo, ...(temSimulacao(planta) ? { consumo } : {}) }
     const sb = createClient(); setSalvando(true)
     const chave = equip?.chave ?? 'e' + crypto.randomUUID().replace(/-/g, '').slice(0, 10)
     const { error } = equip ? await sb.from('operacao_equipamentos').update(dados).eq('id', equip.id)
@@ -109,6 +114,7 @@ function EditarEquip({ planta, equip, equips, onFechar, onSalvo }: { planta: Pla
         <Rotulo t="Tipo"><select className="field" value={f.grupo} onChange={e => { const g = e.target.value as Grupo; setF(a => ({ ...a, grupo: g, par: '' })); if (!equip) setCampos(g === 'chiller' ? CAMPOS_CHILLER.map(c => ({ ...c, min: '', max: '' })) : []) }}>{GRUPOS.map(g => <option key={g.id} value={g.id}>{g.nome}</option>)}</select></Rotulo>
         {texto('marca', 'Marca')}{texto('modelo', 'Modelo')}{texto('serie', 'Número de série')}{texto('capacidade', 'Capacidade ou potência')}{texto('atende', 'Área que atende')}
         {f.grupo === 'chiller' && <Rotulo t="Vazão de água de projeto (m³/h)"><input className="field" inputMode="decimal" value={f.vazao} onChange={e => setF(a => ({ ...a, vazao: e.target.value }))} /></Rotulo>}
+        {temSimulacao(planta) && <Rotulo t="Consumo a plena carga (kW)"><input className="field" inputMode="decimal" value={f.consumo} onChange={e => setF(a => ({ ...a, consumo: e.target.value }))} /></Rotulo>}
         {bomba && <Rotulo t="Reveza com"><select className="field" value={f.par} onChange={e => setF(a => ({ ...a, par: e.target.value }))}><option value="">Nenhuma</option>{pares.map(p => <option key={p.chave} value={p.chave}>{p.nome}</option>)}</select></Rotulo>}
       </div>
       {bomba && <fieldset><legend className="text-sm font-medium text-[#334155] mb-1">Chillers que atende</legend><div className="flex flex-wrap gap-x-5">{outros.filter(e => e.grupo === 'chiller').map(c => (
@@ -185,7 +191,7 @@ function Tecnicos({ planta }: { planta: Planta }) {
 }
 
 export default function ConfigurarOperacao({ planta, equips, contratoId, onVoltar, onMudou }: { planta: Planta; equips: Equip[]; contratoId: string; onVoltar: () => void; onMudou: (irPara?: string) => Promise<void> }) {
-  const [f, setF] = useState({ nome: planta.nome, intervalo: String(planta.intervalo_min), ini: planta.hora_inicio?.slice(0, 5) ?? '', fim: planta.hora_fim?.slice(0, 5) ?? '' })
+  const [f, setF] = useState({ nome: planta.nome, intervalo: String(planta.intervalo_min), ini: planta.hora_inicio?.slice(0, 5) ?? '', fim: planta.hora_fim?.slice(0, 5) ?? '', volume: numTexto(planta.volume_agua), tarifa: numTexto(planta.tarifa) })
   const [erro, setErro] = useState(''), [ok, setOk] = useState(''), [ed, setEd] = useState<Equip | 'novo' | null>(null), [outra, setOutra] = useState(false)
 
   async function salvarPlanta(e: React.FormEvent) {
@@ -194,7 +200,10 @@ export default function ConfigurarOperacao({ planta, equips, contratoId, onVolta
     if (!f.nome.trim()) { setErro('Informe o nome da planta.'); return }
     if (!(n >= 10 && n <= 1440)) { setErro('O intervalo vai de 10 a 1440 minutos.'); return }
     if (!f.ini !== !f.fim) { setErro('Preencha o início e o fim do horário, ou deixe os dois vazios.'); return }
-    const { error } = await createClient().from('operacao_plantas').update({ nome: f.nome.trim(), intervalo_min: n, hora_inicio: f.ini || null, hora_fim: f.fim || null }).eq('id', planta.id)
+    const volume = f.volume.trim() ? parseNumeroBR(f.volume) : null, tarifa = f.tarifa.trim() ? parseNumeroBR(f.tarifa) : null
+    if (volume != null && !(volume > 0)) { setErro('Confira o volume de água.'); return }
+    if (tarifa != null && !(tarifa > 0)) { setErro('Confira a tarifa.'); return }
+    const { error } = await createClient().from('operacao_plantas').update({ nome: f.nome.trim(), intervalo_min: n, hora_inicio: f.ini || null, hora_fim: f.fim || null, ...(temSimulacao(planta) ? { volume_agua: volume, tarifa } : {}) }).eq('id', planta.id)
     if (error) { setErro(mensagemErro(error, 'Não foi possível salvar')); return }
     await onMudou(); setOk('Salvo.')
   }
@@ -204,9 +213,10 @@ export default function ConfigurarOperacao({ planta, equips, contratoId, onVolta
     let novos = 0, completos = 0, ordem = Math.max(-1, ...equips.map(e => e.ordem))
     for (const n of a.equipamentos) {
       const e = porChave.get(n.chave)
-      if (!e) { const r = await sb.from('operacao_equipamentos').insert({ ...n, planta_id: planta.id, ordem: ++ordem }); if (r.error) throw r.error; novos++; continue }
+      if (!e) { const r = await sb.from('operacao_equipamentos').insert({ ...paraBanco(n, temSimulacao(planta)), planta_id: planta.id, ordem: ++ordem }); if (r.error) throw r.error; novos++; continue }
       const muda: Record<string, unknown> = {}
       for (const k of ['marca', 'modelo', 'serie', 'capacidade', 'atende', 'dados', 'vazao'] as const) if (e[k] == null && n[k] != null) muda[k] = n[k]
+      if (temSimulacao(planta) && e.consumo == null && n.consumo != null) muda.consumo = n.consumo
       if (Object.keys(muda).length) { const r = await sb.from('operacao_equipamentos').update(muda).eq('id', e.id); if (r.error) throw r.error; completos++ }
     }
     if (a.desenho) {
@@ -240,8 +250,10 @@ export default function ConfigurarOperacao({ planta, equips, contratoId, onVolta
           <Rotulo t="Uma leitura a cada (minutos)"><input className="field" inputMode="numeric" value={f.intervalo} onChange={e => setF({ ...f, intervalo: e.target.value })} /></Rotulo>
           <Rotulo t="Leituras começam às"><input type="time" className="field" value={f.ini} onChange={e => setF({ ...f, ini: e.target.value })} /></Rotulo>
           <Rotulo t="Leituras terminam às"><input type="time" className="field" value={f.fim} onChange={e => setF({ ...f, fim: e.target.value })} /></Rotulo>
+          {temSimulacao(planta) && <><Rotulo t="Água gelada no circuito (m³)"><input className="field" inputMode="decimal" value={f.volume} onChange={e => setF({ ...f, volume: e.target.value })} /></Rotulo>
+          <Rotulo t="Tarifa de energia (R$ por kWh)"><input className="field" inputMode="decimal" value={f.tarifa} onChange={e => setF({ ...f, tarifa: e.target.value })} /></Rotulo></>}
         </div>
-        <p className="text-sm text-[#64748B]">Sem horário, o app espera leitura o dia todo. Passou do intervalo com 15 minutos de folga, aparece como atrasada.</p>
+        <p className="text-sm text-[#64748B]">Sem horário, o app espera leitura o dia todo. Passou do intervalo com 15 minutos de folga, aparece como atrasada.{temSimulacao(planta) && ' Água e tarifa são opcionais e servem para a simulação.'}</p>
         {erro && <p role="alert" className="text-sm text-[#B91C1C]">{erro}</p>}{ok && <p role="status" className="text-sm text-[#0F7A48]">{ok}</p>}
         <div className="flex flex-wrap gap-2"><button className="btn-primary">Salvar</button></div>
         <div className="border-t border-[#E2E8F0] pt-4"><BotaoArquivo rotulo={planta.desenho_path ? 'Atualizar com arquivo novo' : 'Carregar arquivo com o 3D'} className="btn-secondary" onArquivo={atualizar} /></div>

@@ -252,6 +252,14 @@ Acompanha uma central de água gelada operada manualmente: os técnicos lançam 
 - Usa o Gemini (Google), com a mesma chave `GEMINI_API_KEY` da leitura de notas. A IA só orienta: a decisão é do técnico no local. Se ela falhar, a mensagem fica guardada e dá para pedir a análise de novo.
 - As instruções da IA ficam em `lib/operacao/diagnostico.ts`.
 
+### Simulação de operação (botão "Simular" na aba Operação)
+- Parte da última leitura e deixa ligar, desligar ou pôr em falha qualquer máquina, pela lista ou tocando no 3D. Nada é gravado.
+- Mostra se os chillers ligados atendem a carga, a folga ou a falta em TR, o consumo em kW, o custo por dia e, com o volume de água do circuito, em quanto tempo a água esquenta.
+- "Se um chiller parar" diz, para cada chiller ligado, quanto faltaria e quais dos desligados cobrem. "Sugerir combinação" monta a de menor consumo que atende a carga.
+- A carga inicial vem da leitura (vazão de projeto x queda de temperatura) e pode ser ajustada.
+- Em Configurar ficam o consumo a plena carga de cada equipamento, o volume de água e a tarifa, todos opcionais. Sem consumo, o app estima 1,2 kW por TR nos chillers e usa os cv nas bombas. Requer `2026_12_27_operacao_simulacao.sql`; sem ela, a simulação funciona só com estimativas.
+- É conta por dados de placa, sem IA: não calcula vazão nem pressão das secundárias. As contas ficam em `lib/operacao/simulacao.ts`.
+
 ### Ficha do equipamento (`/manutencoes/[id]/equipamentos/[equipId]`)
 - Botão para gerar **QR Code** que aponta para a ficha pública (`/pub/equipamento/[equipId]`) e link para a etiqueta imprimível (`/pub/etiqueta/[equipId]`).
 - Campos técnicos dinâmicos (criados livremente pelo usuário e reaproveitados entre equipamentos).
