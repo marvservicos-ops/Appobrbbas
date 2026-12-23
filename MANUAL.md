@@ -245,6 +245,13 @@ Acompanha uma central de água gelada operada manualmente: os técnicos lançam 
 - **Configurar** (administrador): nome, intervalo e horário das leituras; equipamentos, dados de placa, campos lidos e limites; técnicos e link de acesso.
 - **Acesso dos técnicos** (`/operacao/[token]`): um link por planta e um PIN de 6 dígitos por técnico, sem login no app. O PIN aparece uma única vez; se perder, gera outro. Cinco erros bloqueiam por 15 minutos. "Tirar acesso" derruba o técnico na hora. Sem internet, o que foi preenchido fica guardado no celular até ele tentar salvar de novo.
 
+### Diagnóstico de falhas com IA (botão "Diagnosticar falha" na aba Operação)
+- A pessoa conta o problema e pode enviar até 4 fotos por mensagem. A IA recebe sozinha os equipamentos com dados de placa, as ligações das bombas, os avisos, as últimas 48 leituras, a média por dia dos últimos 30 dias e as falhas já resolvidas naquela planta. Os nomes dos técnicos não são enviados.
+- A resposta traz o que os dados mostram, as causas mais prováveis e o que verificar, com botões que marcam no 3D as máquinas citadas. A conversa continua no mesmo caso.
+- Cada caso fica guardado. Ao resolver, registra-se o que era e como foi resolvido; isso serve de referência nos próximos diagnósticos. Título e solução podem ser editados, o caso pode ser reaberto, e só administrador exclui.
+- Usa o Gemini (Google), com a mesma chave `GEMINI_API_KEY` da leitura de notas. A IA só orienta: a decisão é do técnico no local. Se ela falhar, a mensagem fica guardada e dá para pedir a análise de novo.
+- As instruções da IA ficam em `lib/operacao/diagnostico.ts`.
+
 ### Ficha do equipamento (`/manutencoes/[id]/equipamentos/[equipId]`)
 - Botão para gerar **QR Code** que aponta para a ficha pública (`/pub/equipamento/[equipId]`) e link para a etiqueta imprimível (`/pub/etiqueta/[equipId]`).
 - Campos técnicos dinâmicos (criados livremente pelo usuário e reaproveitados entre equipamentos).
@@ -292,6 +299,7 @@ Rotas sob `/admin/*` são protegidas — exigem `role = admin` e `active = true`
 | `/api/portal/[token]/verify` | POST | Público. Recebe o PIN digitado, compara com o hash salvo, cria uma sessão e devolve um cookie `httpOnly` válido por 30 dias. |
 | `/api/operacao/[token]` | GET/POST/PUT/DELETE | Público, com link + PIN. Dados da planta, entrada do técnico, gravação/correção de leitura e saída. |
 | `/api/manutencao/operacao` | POST | Só admin ativo. Cria/troca o link, cadastra e edita técnicos e gera PIN. |
+| `/api/manutencao/operacao/diagnostico` | POST | Usuário ativo. Grava mensagem e fotos, pede a análise à IA, edita o caso; exclusão só admin. |
 
 ## 12. Portal do Cliente
 
@@ -337,7 +345,7 @@ Acessíveis sem login (liberadas no middleware):
 - **Documentos**: `doc_pastas`, `documentos`.
 - **RDO**: `rdos`, `rdo_clima`, `rdo_mao_obra`, `rdo_equipamentos`, `rdo_atividades`, `rdo_ocorrencias`, `rdo_comentarios`, `rdo_fotos`, `rdo_assinaturas`, `rdo_modelos`.
 - **Manutenções**: `contratos_manutencao`, `manutencao_aditivos`, `manutencao_nfs`, `manutencao_funcionarios`, `equipamentos`, `grupos_equipamentos`, `campos_tecnicos`, `equipamento_dados`, `manutencao_historico`, `manutencao_estoque_produtos`, `manutencao_estoque_registros` (mini-estoque local por contrato; `estoque_registros` ganhou `manutencao_id`).
-- **Operação da planta**: `operacao_plantas`, `operacao_equipamentos`, `operacao_rondas`; `operacao_tecnicos`, `operacao_links` e `operacao_sessoes` só são lidas pelas rotas de API. O 3D fica no bucket privado `operacao`.
+- **Operação da planta**: `operacao_plantas`, `operacao_equipamentos`, `operacao_rondas`, `operacao_diagnosticos`, `operacao_diagnostico_mensagens` (estas duas só gravadas pela rota de API); `operacao_tecnicos`, `operacao_links` e `operacao_sessoes` só são lidas pelas rotas de API. O 3D fica no bucket privado `operacao`.
 - **Funcionários**: `funcionarios`, `funcionario_alocacoes`, `veiculos`.
 - **Obras/Clientes**: `obras`, `clientes`, `empresas`, `cronograma_etapas`, `obra_materiais` (ganhou `oc_id`), `obra_notas_material` (ganhou `oc_id`).
 - **Contas a pagar**: `fornecedores`, `notas_compra`, `contas_pagar`.

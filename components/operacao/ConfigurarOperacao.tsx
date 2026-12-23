@@ -217,10 +217,15 @@ export default function ConfigurarOperacao({ planta, equips, contratoId, onVolta
     await onMudou(); setOk(`Arquivo aplicado: ${novos} equipamento(s) novo(s), ${completos} completado(s). O que você já tinha preenchido não mudou.`)
   }
   async function excluir() {
-    if (prompt(`Isso apaga a planta, os técnicos e todas as leituras, sem volta. Para confirmar, digite o nome da planta: ${planta.nome}`)?.trim() !== planta.nome) return
-    const sb = createClient(), { error } = await sb.from('operacao_plantas').delete().eq('id', planta.id)
+    if (prompt(`Isso apaga a planta, os técnicos e todas as leituras e diagnósticos, sem volta. Para confirmar, digite o nome da planta: ${planta.nome}`)?.trim() !== planta.nome) return
+    const sb = createClient()
+    // As fotos dos diagnósticos não somem junto com a planta; sem a migração do diagnóstico, não há nenhuma
+    const { data: ms } = await sb.from('operacao_diagnostico_mensagens').select('fotos, operacao_diagnosticos!inner(planta_id)').eq('operacao_diagnosticos.planta_id', planta.id)
+    const fotos = (ms ?? []).flatMap(m => m.fotos as string[])
+    const { error } = await sb.from('operacao_plantas').delete().eq('id', planta.id)
     if (error) { setErro(mensagemErro(error, 'Não foi possível excluir')); return }
-    if (planta.desenho_path) await sb.storage.from(BUCKET).remove([planta.desenho_path])
+    const arquivos = [...fotos, ...(planta.desenho_path ? [planta.desenho_path] : [])]
+    if (arquivos.length) await sb.storage.from(BUCKET).remove(arquivos)
     await onMudou('')
   }
 

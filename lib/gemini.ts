@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai'
+import { GoogleGenerativeAI, type GenerateContentRequest } from '@google/generative-ai'
 
 // Modelos tentados em ordem — o Google aposenta modelos "preview" com frequência,
 // então caímos para o próximo candidato se o principal não existir mais (404).
@@ -31,7 +31,8 @@ function inexistente(msg: string) {
   return msg.includes('404') || msg.toLowerCase().includes('not found')
 }
 
-export async function gerarComFallback(genAI: GoogleGenerativeAI, apiKey: string, parts: any[]) {
+// `parts`: lista de textos/arquivos, ou o pedido completo (conversa + instruções)
+export async function gerarComFallback(genAI: GoogleGenerativeAI, apiKey: string, parts: any[] | GenerateContentRequest) {
   let ultimoErro: unknown = null
   const tentar = async (nomeModelo: string) => {
     const model = genAI.getGenerativeModel({ model: nomeModelo })
