@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, Plus, Trash2, Pencil, Thermometer, User, DollarSign, Users, Wrench, X, ExternalLink, Upload, CheckCircle2, XCircle, ChevronDown, ChevronRight, MapPin, Package, AlertTriangle, ArrowDownCircle, ArrowUpCircle, Undo2, FileText, Receipt } from 'lucide-react'
+import { Activity, ArrowLeft, Plus, Trash2, Pencil, Thermometer, User, DollarSign, Users, Wrench, X, ExternalLink, Upload, CheckCircle2, XCircle, ChevronDown, ChevronRight, MapPin, Package, AlertTriangle, ArrowDownCircle, ArrowUpCircle, Undo2, FileText, Receipt } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { ContratoManutencao, ManutencaoAditivo, ManutencaoNF, ManutencaoFuncionario, Equipamento, ManutencaoEstoqueProduto, ManutencaoEstoqueRegistro, EstoqueProduto } from '@/lib/types'
 import Link from 'next/link'
@@ -13,11 +13,12 @@ import { hojeLocal, formatarData } from '@/lib/datas'
 import { ajustarSaldo } from '@/lib/estoque/saldo'
 import ModalContrato from '../ModalContrato'
 import AbaRelatorios from './AbaRelatorios'
+import AbaOperacao from '@/components/operacao/AbaOperacao'
 import ObraDespesas from '@/components/ObraDespesas'
 import GastosCartaoManutencao from '@/components/GastosCartaoManutencao'
 
-type Tab = 'relatorios' | 'financeiro' | 'despesas' | 'equipe' | 'equipamentos' | 'estoque'
-const TABS: Tab[] = ['relatorios', 'financeiro', 'despesas', 'equipe', 'equipamentos', 'estoque']
+type Tab = 'relatorios' | 'operacao' | 'financeiro' | 'despesas' | 'equipe' | 'equipamentos' | 'estoque'
+const TABS: Tab[] = ['relatorios', 'operacao', 'financeiro', 'despesas', 'equipe', 'equipamentos', 'estoque']
 
 function fmt(v: number) { return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) }
 function fmtDate(d?: string | null) { return formatarData(d) || '—' }
@@ -1242,6 +1243,7 @@ export default function ManutencaoDetalhe() {
 
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
     { key: 'relatorios', label: 'Relatórios', icon: <FileText size={15} /> },
+    { key: 'operacao', label: 'Operação', icon: <Activity size={15} /> },
     ...(veReceita ? [{ key: 'financeiro' as Tab, label: 'Financeiro', icon: <DollarSign size={15} /> }] : []),
     { key: 'despesas', label: 'Despesas', icon: <Receipt size={15} /> },
     { key: 'equipe', label: 'Equipe', icon: <Users size={15} /> },
@@ -1311,6 +1313,7 @@ export default function ManutencaoDetalhe() {
           <AbaRelatorios contratoId={id} dataInicio={contrato.data_inicio}
             contratoNome={(contrato.empresa as any)?.apelido ?? (contrato.empresa as any)?.razao_social ?? 'Contrato'} />
         )}
+        {tab === 'operacao' && <AbaOperacao contratoId={id} />}
         {tab === 'financeiro' && veReceita && <AbaFinanceiro contratoId={id} valorMensal={contrato.valor_mensal} />}
         {tab === 'despesas' && <><ObraDespesas contratoId={id} /><GastosCartaoManutencao contratoId={id} /></>}
         {tab === 'equipe' && <AbaEquipe contratoId={id} />}

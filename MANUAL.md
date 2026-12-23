@@ -234,6 +234,17 @@ Cards de contratos com empresa, número, valor mensal, data de início, status. 
 - **Equipamentos**: organizados em grupos (ex. "1º andar"). CRUD de equipamentos (tipo Split/Cassete/VRF/Janela/Piso-teto/Chiller/Fan Coil/Condensadora/Outro, marca, modelo, capacidade BTU, nº série, localização, data de instalação).
 - **Estoque**: mini-estoque local do cliente, reaproveitando o catálogo de produtos do Estoque central. "+ Adicionar produto" escolhe quais produtos esse contrato rastreia (com quantidade mínima); "+ Nova movimentação" lança entrada/saída direto no local (consumo dos funcionários em campo, ou compra emergencial). Produtos abaixo da quantidade mínima ficam com badge "Crítico" (ou "Negativo" se abaixo de zero), com contador na aba e banner de aviso. Quando uma saída de material de Limpeza no estoque central escolhe "Manutenção" como destino, o item entra automaticamente nesse estoque local do contrato (repondo o que foi levado).
 
+### Operação da planta (`/manutencoes/[id]?tab=operacao`)
+Acompanha uma central de água gelada operada manualmente: os técnicos lançam de hora em hora o que está ligado e as temperaturas, e o escritório vê a última leitura.
+
+- **Começar**: o administrador importa um arquivo `.operacao.json` (equipamentos + 3D, preparado fora do app) ou cria a planta sem arquivo e cadastra os equipamentos à mão. Importar de novo atualiza o 3D e acrescenta só os equipamentos novos, sem mexer nos dados já editados.
+- **Tela**: avisos, 3D colorido por estado (tocar num equipamento abre a ficha), estado de cada equipamento na última leitura e tabela das leituras do dia. A tela busca leituras novas a cada 30 segundos.
+- **Leitura**: estado (ligado, desligado ou em falha) de todos os equipamentos e os campos configurados, com observação. Pode ser corrigida depois; fica registrado quem corrigiu. Só administrador exclui.
+- **Avisos**: chiller ligado sem bomba primária ou secundária, bomba primária ligada com chiller parado, bomba e reserva ligadas juntas ou as duas paradas, água que não sai mais fria do que entra, valor fora do limite e equipamento em falha. Leitura atrasada aparece no topo (intervalo + 15 minutos de folga, dentro do horário configurado).
+- **Rendimento estimado**: TR = vazão de projeto (m³/h) x diferença de temperatura / 3,024. É estimativa, porque a vazão real não é medida.
+- **Configurar** (administrador): nome, intervalo e horário das leituras; equipamentos, dados de placa, campos lidos e limites; técnicos e link de acesso.
+- **Acesso dos técnicos** (`/operacao/[token]`): um link por planta e um PIN de 6 dígitos por técnico, sem login no app. O PIN aparece uma única vez; se perder, gera outro. Cinco erros bloqueiam por 15 minutos. "Tirar acesso" derruba o técnico na hora. Sem internet, o que foi preenchido fica guardado no celular até ele tentar salvar de novo.
+
 ### Ficha do equipamento (`/manutencoes/[id]/equipamentos/[equipId]`)
 - Botão para gerar **QR Code** que aponta para a ficha pública (`/pub/equipamento/[equipId]`) e link para a etiqueta imprimível (`/pub/etiqueta/[equipId]`).
 - Campos técnicos dinâmicos (criados livremente pelo usuário e reaproveitados entre equipamentos).
@@ -279,6 +290,8 @@ Rotas sob `/admin/*` são protegidas — exigem `role = admin` e `active = true`
 | `/api/send-email` | POST | Envia e-mail via Resend, detecta HTML vs. texto puro. Usado no botão "Enviar Email" da obra e no envio de acesso do Portal do Cliente. |
 | `/api/portal/gerar-acesso` | POST | Autenticado (exige permissão `financeiro`). Gera token + PIN de 6 dígitos para o Portal do Cliente de uma obra, desativa o acesso anterior, hasheia o PIN (bcrypt) antes de salvar. |
 | `/api/portal/[token]/verify` | POST | Público. Recebe o PIN digitado, compara com o hash salvo, cria uma sessão e devolve um cookie `httpOnly` válido por 30 dias. |
+| `/api/operacao/[token]` | GET/POST/PUT/DELETE | Público, com link + PIN. Dados da planta, entrada do técnico, gravação/correção de leitura e saída. |
+| `/api/manutencao/operacao` | POST | Só admin ativo. Cria/troca o link, cadastra e edita técnicos e gera PIN. |
 
 ## 12. Portal do Cliente
 
@@ -301,6 +314,7 @@ Acessíveis sem login (liberadas no middleware):
 - **`/print/rdo/[rdoId]`**: layout de impressão do RDO, customizado conforme o modelo ativo da obra (logos e seções habilitadas).
 - **`/print/emprestimo/[emprestimoId]`**: contrato de empréstimo de ferramentas, pronto para impressão e assinatura física.
 - **`/print/mala/[malaId]`**: termo de responsabilidade de uma mala de ferramentas (responsável atual + conteúdo completo), sempre reflete o estado atual (não guarda versões antigas).
+- **`/operacao/[token]`**: leituras dos técnicos de uma planta — ver seção 8 (protegido por PIN).
 - **`/portal/[token]`**: Portal do Cliente — ver seção 12 (protegido por PIN, mas fora do fluxo de login normal).
 
 ## 14. Camada de dados e schema
@@ -309,7 +323,7 @@ Acessíveis sem login (liberadas no middleware):
 - **Clientes Supabase**:
   - `lib/supabase/client.ts` (browser, chave anônima).
   - `lib/supabase/server.ts` (server components/middleware/APIs autenticadas, via cookies, chave anônima).
-  - `lib/supabase/service.ts` (**service-role**, ignora RLS — uso exclusivo dentro das rotas de API do Portal do Cliente, nunca importado em código de cliente).
+  - `lib/supabase/service.ts` (**service-role**, ignora RLS — uso exclusivo dentro das rotas de API do Portal do Cliente e da Operação da planta, nunca importado em código de cliente).
 - **Autenticação**: Supabase Auth (e-mail/senha); perfis espelhados em `app_profiles` via trigger `handle_new_app_user`.
 
 ### Principais tabelas por módulo
@@ -323,6 +337,7 @@ Acessíveis sem login (liberadas no middleware):
 - **Documentos**: `doc_pastas`, `documentos`.
 - **RDO**: `rdos`, `rdo_clima`, `rdo_mao_obra`, `rdo_equipamentos`, `rdo_atividades`, `rdo_ocorrencias`, `rdo_comentarios`, `rdo_fotos`, `rdo_assinaturas`, `rdo_modelos`.
 - **Manutenções**: `contratos_manutencao`, `manutencao_aditivos`, `manutencao_nfs`, `manutencao_funcionarios`, `equipamentos`, `grupos_equipamentos`, `campos_tecnicos`, `equipamento_dados`, `manutencao_historico`, `manutencao_estoque_produtos`, `manutencao_estoque_registros` (mini-estoque local por contrato; `estoque_registros` ganhou `manutencao_id`).
+- **Operação da planta**: `operacao_plantas`, `operacao_equipamentos`, `operacao_rondas`; `operacao_tecnicos`, `operacao_links` e `operacao_sessoes` só são lidas pelas rotas de API. O 3D fica no bucket privado `operacao`.
 - **Funcionários**: `funcionarios`, `funcionario_alocacoes`, `veiculos`.
 - **Obras/Clientes**: `obras`, `clientes`, `empresas`, `cronograma_etapas`, `obra_materiais` (ganhou `oc_id`), `obra_notas_material` (ganhou `oc_id`).
 - **Contas a pagar**: `fornecedores`, `notas_compra`, `contas_pagar`.
