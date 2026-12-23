@@ -115,7 +115,7 @@ export default function AbaOperacao({ contratoId }: { contratoId: string }) {
   const escolhido = ativos.find(e => e.chave === sel) ?? null, lsel = escolhido ? ultima?.leituras[escolhido.chave] : undefined, rend = escolhido ? rendimento(escolhido, lsel) : null
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-20">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           {plantas.length > 1
@@ -185,7 +185,7 @@ export default function AbaOperacao({ contratoId }: { contratoId: string }) {
             <table className="w-full text-sm">
               <thead><tr className="text-left text-[#475569] border-b border-[#CBD5E1]">
                 <th className="font-medium px-3 py-2.5">Hora</th>{chillers.map(c => <th key={c.chave} className="font-medium px-3 py-2.5 whitespace-nowrap">{c.nome.replace(/^Chiller /, '')}</th>)}
-                <th className="font-medium px-3 py-2.5">Bombas ligadas</th><th className="font-medium px-3 py-2.5">Quem</th><th className="px-3 py-2.5"><span className="sr-only">Detalhes</span></th></tr></thead>
+                <th className="font-medium px-3 py-2.5">Bombas ligadas</th><th className="font-medium px-3 py-2.5">Quem</th><th aria-label="Detalhes" className="px-3 py-2.5" /></tr></thead>
               <tbody>{rondas.map(r => {
                 const av = avisos(ativos, r.leituras), bombas = ativos.filter(e => e.grupo === 'primaria' || e.grupo === 'secundaria'), on = bombas.filter(b => r.leituras[b.chave]?.estado === 'ligado')
                 return [
