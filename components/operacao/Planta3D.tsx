@@ -39,7 +39,7 @@ export default function Planta3D({ path, equips, leituras, sel, onEscolher }: { 
     const equip: Record<string, { nome: string; estado?: string; texto?: string }> = {}
     for (const e of equips) {
       const l = leituras?.[e.chave], t = l?.valores?.saida
-      equip[e.chave] = { nome: e.nome, ...(l && e.ativo ? { estado: l.estado, texto: l.estado === 'ligado' && t != null ? `${num1(t)} °C` : nomeEstado(l.estado).toLowerCase() } : {}) }
+      equip[e.chave] = { nome: e.nome, ...(l && e.ativo ? { estado: l.estado, texto: l.estado === 'ligado' && t != null ? `${num1(t)} °C` : nomeEstado(l.estado, e.grupo).toLowerCase() } : {}) }
     }
     quadro.current?.contentWindow?.postMessage({ cag: 'estado', equip, sel }, '*')
   }, [pronto, equips, leituras, sel])

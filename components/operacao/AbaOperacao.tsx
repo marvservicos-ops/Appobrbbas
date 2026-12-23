@@ -15,7 +15,7 @@ import ConfigurarOperacao, { ImportarPlanta } from './ConfigurarOperacao'
 
 const Planta3D = dynamic(() => import('./Planta3D'), { ssr: false })
 const CHIP: Record<Estado, string> = { ligado: 'bg-[#D7F2E3] text-[#0B5E37]', desligado: 'bg-[#E8ECF1] text-[#3F4B5A]', falha: 'bg-[#FEE2E2] text-[#8F1A12]' }
-const Chip = ({ e }: { e: Estado }) => <span className={`inline-block rounded-md px-2 py-0.5 text-sm font-medium whitespace-nowrap ${CHIP[e]}`}>{nomeEstado(e)}</span>
+const Chip = ({ e, grupo }: { e: Estado; grupo?: Equip['grupo'] }) => <span className={`inline-block rounded-md px-2 py-0.5 text-sm font-medium whitespace-nowrap ${CHIP[e]}`}>{nomeEstado(e, grupo)}</span>
 
 export default function AbaOperacao({ contratoId }: { contratoId: string }) {
   const { isAdmin } = useAccess()
@@ -137,7 +137,7 @@ export default function AbaOperacao({ contratoId }: { contratoId: string }) {
       {escolhido && (
         <section key={escolhido.chave} ref={ficha} className="card" aria-live="polite">
           <div className="flex items-start justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h3 className="font-syne font-semibold text-lg text-[#0F172A]">{escolhido.nome}</h3>{lsel && <Chip e={lsel.estado} />}</div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h3 className="font-syne font-semibold text-lg text-[#0F172A]">{escolhido.nome}</h3>{lsel && <Chip e={lsel.estado} grupo={escolhido.grupo} />}</div>
             <button className="min-h-11 -mt-2 px-2 text-sm text-[#475569] underline underline-offset-4" onClick={() => setSel(null)}>Fechar</button>
           </div>
           <dl className="grid grid-cols-2 md:grid-cols-4 gap-x-5 gap-y-3 mt-3 text-sm">
@@ -163,7 +163,7 @@ export default function AbaOperacao({ contratoId }: { contratoId: string }) {
                     const x = ultima.leituras[e.chave], r = rendimento(e, x)
                     return <li key={e.chave}><button onClick={() => setSel(e.chave)} className="w-full min-h-11 py-2 flex items-center justify-between gap-3 text-left border-b border-[#E2E8F0] hover:text-[#2F55D4]">
                       <span className="text-sm font-medium">{e.nome}</span>
-                      <span className="flex items-center gap-3 text-sm tabular-nums text-[#334155]">{r && <span>{num1(x!.valores!.entrada)} → {num1(x!.valores!.saida)} °C</span>}{x ? <Chip e={x.estado} /> : <span className="text-[#64748B]">sem leitura</span>}</span></button></li>
+                      <span className="flex items-center gap-3 text-sm tabular-nums text-[#334155]">{r && <span>{num1(x!.valores!.entrada)} → {num1(x!.valores!.saida)} °C</span>}{x ? <Chip e={x.estado} grupo={e.grupo} /> : <span className="text-[#64748B]">sem leitura</span>}</span></button></li>
                   })}</ul></div>
               ) : null
             })}

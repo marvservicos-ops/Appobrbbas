@@ -32,7 +32,8 @@ export const GRUPOS: { id: Grupo; nome: string }[] = [
 export const ESTADOS: { id: Estado; nome: string }[] = [
   { id: 'desligado', nome: 'Desligado' }, { id: 'ligado', nome: 'Ligado' }, { id: 'falha', nome: 'Em falha' },
 ]
-export const nomeEstado = (e: Estado) => ESTADOS.find(x => x.id === e)!.nome
+/** Bomba é feminino: "ligada", "desligada". */
+export const nomeEstado = (e: Estado, grupo?: Equip['grupo']) => { const n = ESTADOS.find(x => x.id === e)!.nome; return grupo === 'primaria' || grupo === 'secundaria' ? n.replace(/ado$/, 'ada') : n }
 export const CAMPOS_CHILLER: Campo[] = [
   { id: 'entrada', nome: 'Entrada de água', un: '°C' }, { id: 'saida', nome: 'Saída de água', un: '°C' },
 ]

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ESTADOS, GRUPOS, conferirRonda, rendimento, num1, valorImpossivel, type Equip, type Estado, type Leituras, type Ronda } from '@/lib/operacao/regras'
+import { ESTADOS, GRUPOS, conferirRonda, nomeEstado, rendimento, num1, valorImpossivel, type Equip, type Estado, type Leituras, type Ronda } from '@/lib/operacao/regras'
 import { parseNumeroBR } from '@/lib/numero'
 
 export interface DadosRonda { id: string; feita_em: string; leituras: Leituras; observacao: string | null }
@@ -117,7 +117,7 @@ export default function FormRonda(props: Props) {
                       <div role="group" aria-labelledby={`op-${e.chave}`} className="flex gap-1.5 w-full sm:w-auto">
                         {ESTADOS.map(s => (
                           <button key={s.id} type="button" aria-pressed={est === s.id} onClick={() => muda(a => ({ ...a, estados: { ...a.estados, [e.chave]: s.id } }))}
-                            className={`flex-1 sm:flex-none min-h-11 px-3 rounded-lg border text-sm font-medium ${est === s.id ? COR[s.id] : 'bg-white border-[#CBD5E1] text-[#334155]'}`}>{s.nome}</button>
+                            className={`flex-1 sm:flex-none min-h-11 px-3 rounded-lg border text-sm font-medium ${est === s.id ? COR[s.id] : 'bg-white border-[#CBD5E1] text-[#334155]'}`}>{nomeEstado(s.id, e.grupo)}</button>
                         ))}
                       </div>
                     </div>
