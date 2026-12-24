@@ -15,6 +15,7 @@ export interface Resumo {
   ini: number; fim: number            // janela mostrada nos gráficos
   ate: number                         // até onde o dia já passou
   passo: number                       // maior distância entre leituras seguidas, em ms
+  ultima: number | null               // hora da última leitura do dia
   feitas: number; esperadas: number; autores: string[]
   buracos: { de: number; ate: number }[]
   maquinas: MaquinaDia[]
@@ -132,7 +133,7 @@ export function resumoDoDia(planta: Planta, todos: Equip[], rondas: Ronda[], ini
   const saidas = maquinas.filter(m => m.equip.grupo === 'chiller').flatMap(m => m.serie.filter(s => s.ligado && s.valores.saida != null).map(s => s.valores.saida))
   const maior = maiorCarga(equips, doDia).maior
   return {
-    ini, fim, ate, passo, feitas: doDia.length, esperadas: esperados.filter(m => inicioDia + m * MIN <= ate).length, buracos,
+    ini, fim, ate, passo, ultima: naJanela.length ? naJanela[naJanela.length - 1] : null, feitas: doDia.length, esperadas: esperados.filter(m => inicioDia + m * MIN <= ate).length, buracos,
     autores: Array.from(new Set(doDia.map(r => r.autor_nome).filter(Boolean))), maquinas, ocorrencias: ocorrenciasDe(equips, doDia),
     observacoes: doDia.filter(r => r.observacao).map(r => ({ id: r.id, em: r.feita_em, autor: r.autor_nome, texto: r.observacao! })),
     emFalha: maquinas.filter(m => esteve(m, 'falha')).map(m => m.equip), operaram: maquinas.filter(m => m.equip.grupo === 'chiller' && esteve(m, 'ligado')),

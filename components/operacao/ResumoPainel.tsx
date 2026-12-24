@@ -24,13 +24,13 @@ function marcas(r: Resumo): number[] {
 }
 const rotulo = (r: Resumo, t: number) => { const h = Number(horaMs(t).slice(0, 2)); return `${h === 0 && t > r.ini ? 24 : h}h` }
 
-function Agua({ m, r, faixa, t: tm }: { m: MaquinaDia; r: Resumo; faixa: [number, number]; t: Tema }) {
+function Agua({ m, r, faixa, t: tm, baixo }: { m: MaquinaDia; r: Resumo; faixa: [number, number]; t: Tema; baixo: boolean }) {
   const [foco, setFoco] = useState<number | null>(null)
-  const L = 330, A = 118, esq = 26, dir = 8, topo = 8, base = 18
+  const L = 330, A = baixo ? 88 : 118, esq = 26, dir = 8, topo = 8, base = 18
   const x = (t: number) => esq + (t - r.ini) / (r.fim - r.ini) * (L - esq - dir), y = (v: number) => topo + (faixa[1] - v) / (faixa[1] - faixa[0]) * (A - topo - base)
   const pts = m.serie.filter(s => s.ligado && (s.valores.entrada != null || s.valores.saida != null))
   const ajuste = m.equip.campos.find(c => c.id === 'saida')?.ajuste ?? null, saida = m.faixas.find(f => f.campo.id === 'saida'), p = foco != null ? pts[foco] : null
-  const passoY = faixa[1] - faixa[0] > 12 ? 5 : 2, ys = Array.from({ length: Math.floor(faixa[1] / passoY) - Math.ceil(faixa[0] / passoY) + 1 }, (_, i) => (Math.ceil(faixa[0] / passoY) + i) * passoY)
+  const passoY = faixa[1] - faixa[0] > (baixo ? 8 : 12) ? 5 : 2, ys = Array.from({ length: Math.floor(faixa[1] / passoY) - Math.ceil(faixa[0] / passoY) + 1 }, (_, i) => (Math.ceil(faixa[0] / passoY) + i) * passoY)
   // Linha só entre leituras seguidas com o chiller ligado: buraco não vira reta
   const grupos = (k: 'entrada' | 'saida') => {
     const out: { t: number; v: number }[][] = []
@@ -115,10 +115,10 @@ export default function ResumoPainel({ r, papel = false, children }: { r: Resumo
         </div>
       </section>
 
-      {comAgua.length > 0 && <section>
+      {comAgua.length > 0 && <section className="agua">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 mb-2 break-after-avoid"><h3 className={h3}>Temperatura da água gelada (°C)</h3>
           <Legenda t={tm} itens={[['Entrada no chiller', { height: 3, background: tm.agua.entrada }], ['Saída do chiller', { height: 3, background: tm.agua.saida }]]} /></div>
-        <div className={`grid gap-x-8 gap-y-4 ${papel ? 'grid-cols-2' : 'md:grid-cols-2'}`}>{comAgua.map(m => <Agua key={m.equip.chave} t={tm} m={m} r={r} faixa={faixa} />)}</div>
+        <div className={`grid gap-x-8 gap-y-4 ${papel ? 'grid-cols-2' : 'md:grid-cols-2'}`}>{comAgua.map(m => <Agua key={m.equip.chave} t={tm} baixo={papel && comAgua.length > 2} m={m} r={r} faixa={faixa} />)}</div>
       </section>}
 
       {outras.length > 0 && <section className="break-inside-avoid">

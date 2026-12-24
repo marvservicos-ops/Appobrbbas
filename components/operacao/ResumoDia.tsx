@@ -20,7 +20,7 @@ export default function ResumoDia({ plantaId, onVoltar }: { plantaId: string; on
   const [d, setD] = useState<Dia | null>(null), [casos, setCasos] = useState<{ id: string; titulo: string; situacao: string }[]>([])
   const [esc, setEsc] = useState<Escolhas>({ comentario: '', marcas: {} })
   const [recado, setRecado] = useState(''), [erro, setErro] = useState(''), [ok, setOk] = useState('')
-  const [gerando, setGerando] = useState(false), [pdf, setPdf] = useState<File | null>(null), [erroPdf, setErroPdf] = useState('')
+  const [gerando, setGerando] = useState(false), [pdf, setPdf] = useState<File | null>(null), [link, setLink] = useState(''), [erroPdf, setErroPdf] = useState('')
   const pedido = useRef(0), gravacao = useRef<Promise<unknown>>(Promise.resolve())
 
   const carregar = useCallback(async () => {
@@ -66,7 +66,7 @@ export default function ResumoDia({ plantaId, onVoltar }: { plantaId: string; on
   }
   function baixar(f: File) {
     const u = URL.createObjectURL(f), a = document.createElement('a')
-    a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000)
+    a.href = u; a.download = f.name; a.click(); setLink(v => { if (v) URL.revokeObjectURL(v); return u })
   }
 
   const r = d?.resumo, hoje = hojeLocal(), trava = !d || d.semTabela
@@ -107,7 +107,7 @@ export default function ResumoDia({ plantaId, onVoltar }: { plantaId: string; on
               {pdf && compartilha(pdf) && <button className="btn-secondary" onClick={() => navigator.share({ files: [pdf] }).catch(() => {})}><Share2 size={16} aria-hidden /> Compartilhar</button>}
               <a className="min-h-11 inline-flex items-center px-2 text-sm font-medium text-[#2F55D4]" target="_blank" rel="noopener" href={`/print/operacao/${plantaId}?dia=${dia}`}>Ver como o cliente recebe</a>
             </div>
-            {pdf && <p role="status" className="text-sm text-[#0F7A48] mt-2">PDF pronto: {pdf.name}</p>}
+            {pdf && <p role="status" className="text-sm text-[#0F7A48] mt-2">PDF pronto: <a className="underline underline-offset-4" href={link} download={pdf.name}>{pdf.name}</a></p>}
             {erroPdf && <p role="alert" className="text-sm text-[#B91C1C] mt-2">{erroPdf} Você também pode abrir “Ver como o cliente recebe” e imprimir em PDF.</p>}
             {dia === hoje && <p className="text-sm text-[#64748B] mt-2">O dia ainda não acabou: o PDF sai com o que foi lido até agora.</p>}
           </div>
