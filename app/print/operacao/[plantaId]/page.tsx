@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { parseData } from '@/lib/datas'
-import { FUSO, horaMs, meiaNoite, noRelatorio } from '@/lib/operacao/resumo'
+import { horaMs, meiaNoite, noRelatorio } from '@/lib/operacao/resumo'
 import { carregarDia, type Dia } from '@/lib/operacao/resumoDados'
 import { ARQUIVOS_MARCA, FONTES_PDF, MARCA } from '@/lib/propostas/marca'
 import ResumoPainel from '@/components/operacao/ResumoPainel'
@@ -82,7 +82,7 @@ export default function OperacaoPrintPage() {
           {(oc.length > 0 || obs.length > 0) && <section className="break-inside-avoid"><h3 className={h3}>Ocorrências e observações</h3>
             <ul className="list-disc pl-5 text-sm space-y-0.5">{oc.map(o => <li key={o.id}>{o.texto}</li>)}{obs.map(o => <li key={o.id} className="whitespace-pre-line">{horaMs(new Date(o.em).getTime())}: {o.texto}</li>)}</ul></section>}
         </ResumoPainel>
-        <footer className="break-inside-avoid mt-3 pt-1.5 border-t border-[#D5DAE0] text-xs text-[#5A6573]"><p>Baseado nas leituras feitas pela equipe da MARV na casa de máquinas{Date.now() < meiaNoite(dia) + 86400000 ? `. Dia em andamento${r.ultima ? `, última leitura às ${horaMs(r.ultima)}` : ''}` : ''}. Emitido em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: FUSO })}.</p><p className="text-[9px] leading-snug mt-1">{MARCA.rodape1}<br />{MARCA.rodape2}</p></footer>
+        <footer className="break-inside-avoid mt-3 pt-1.5 border-t border-[#D5DAE0] text-xs text-[#5A6573]"><p>Baseado nas leituras feitas pela equipe da MARV na casa de máquinas{Date.now() < meiaNoite(dia) + 86400000 ? `. Dia em andamento${r.ultima ? `, última leitura às ${horaMs(r.ultima)}` : ''}` : ''}.</p><p className="text-[9px] leading-snug mt-1">{MARCA.rodape1}<br />{MARCA.rodape2}</p></footer>
         </div></div>
       </main>
     </>
