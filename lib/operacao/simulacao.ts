@@ -1,6 +1,6 @@
 // Simulação de operação: contas de capacidade, consumo e o que acontece se uma máquina parar.
 // Sem banco e sem tela. É uma estimativa por dados de placa, não um modelo térmico da planta.
-import { avisos, rendimento, type Aviso, type Equip, type Estado, type Leituras } from './regras'
+import { acimaDoAjuste, avisos, rendimento, type Aviso, type Equip, type Estado, type Leituras, type Ronda } from './regras'
 
 export type Cenario = Record<string, Estado>
 export interface Premissas { carga: number; volume: number | null }
@@ -43,15 +43,41 @@ const bombas = (equips: Equip[], grupo: 'primaria' | 'secundaria', chave: string
 export const comoLeituras = (c: Cenario): Leituras => Object.fromEntries(Object.entries(c).map(([k, estado]) => [k, { estado, valores: {} }]))
 export const cenarioDe = (equips: Equip[], ls: Leituras | null): Cenario => Object.fromEntries(equips.map(e => [e.chave, ls?.[e.chave]?.estado ?? 'desligado']))
 
-/** Carga que os chillers estavam vencendo na leitura, pela vazão de projeto e pela queda de temperatura. */
-export function cargaMedida(equips: Equip[], ls: Leituras | null): { tr: number; fora: Equip[] } | null {
-  let tr = 0, n = 0
-  const fora: Equip[] = []
+export interface CargaMedida {
+  tr: number
+  fora: Equip[]        // ligados que não entraram na conta: falta vazão ou temperatura
+  acima: Equip[]       // água saindo acima do ajuste: o prédio pode pedir mais do que isto
+  semAjuste: Equip[]   // sem ajuste cadastrado, não dá para saber
+  suspeita: boolean    // deu bem mais que a placa: temperatura digitada errada ou vazão diferente
+}
+const PASSA_DA_PLACA = 1.25
+/** Carga que os chillers venciam na leitura, pela vazão de projeto e pela queda de temperatura. */
+export function cargaMedida(equips: Equip[], ls: Leituras | null): CargaMedida | null {
+  const m: CargaMedida = { tr: 0, fora: [], acima: [], semAjuste: [], suspeita: false }
+  let n = 0
   for (const e of equips) if (e.grupo === 'chiller' && ls?.[e.chave]?.estado === 'ligado') {
-    const r = rendimento(e, ls[e.chave])
-    if (r?.tr != null) { tr += r.tr; n++ } else fora.push(e)
+    const r = rendimento(e, ls[e.chave]), cap = capacidadeTR(e), acima = acimaDoAjuste(e, ls[e.chave])
+    if (acima) m.acima.push(e)
+    if (r?.tr == null) { m.fora.push(e); continue }
+    m.tr += r.tr; n++
+    if (acima == null) m.semAjuste.push(e)
+    if (cap && r.tr > cap * PASSA_DA_PLACA) m.suspeita = true
   }
-  return n ? { tr, fora } : null
+  return n ? m : null
+}
+
+export type RondaCurta = Pick<Ronda, 'feita_em' | 'leituras'>
+/** Maior carga já medida. Leitura que passa da placa não vale: um dedo escorregado viraria o recorde. */
+export function maiorCarga(equips: Equip[], rondas: RondaCurta[]): { maior: (CargaMedida & { em: string }) | null; medidas: number; suspeitas: number } {
+  let maior: (CargaMedida & { em: string }) | null = null, medidas = 0, suspeitas = 0
+  for (const r of rondas) {
+    const m = cargaMedida(equips, r.leituras)
+    if (!m) continue
+    if (m.suspeita) { suspeitas++; continue }
+    medidas++
+    if (!maior || m.tr > maior.tr) maior = { ...m, em: r.feita_em }
+  }
+  return { maior, medidas, suspeitas }
 }
 
 /** Liga a máquina. Chiller leva junto uma bomba primária e uma secundária, se nenhuma estiver ligada. */

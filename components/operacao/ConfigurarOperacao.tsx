@@ -68,7 +68,7 @@ const numTexto = (n: number | null | undefined) => n == null ? '' : String(n).re
 function EditarEquip({ planta, equip, equips, onFechar, onSalvo }: { planta: Planta; equip: Equip | null; equips: Equip[]; onFechar: () => void; onSalvo: () => Promise<void> }) {
   const [f, setF] = useState(() => ({
     nome: equip?.nome ?? '', grupo: (equip?.grupo ?? 'chiller') as Grupo, marca: equip?.marca ?? '', modelo: equip?.modelo ?? '', serie: equip?.serie ?? '', capacidade: equip?.capacidade ?? '',
-    atende: equip?.atende ?? '', dados: equip?.dados ?? '', vazao: numTexto(equip?.vazao), consumo: numTexto(equip?.consumo), liga: equip?.liga ?? [], par: equip?.par ?? '', ativo: equip?.ativo ?? true,
+    atende: equip?.atende ?? '', dados: equip?.dados ?? '', vazao: numTexto(equip?.vazao), consumo: numTexto(equip?.consumo), ajuste: numTexto(equip?.campos.find(c => c.id === 'saida')?.ajuste), liga: equip?.liga ?? [], par: equip?.par ?? '', ativo: equip?.ativo ?? true,
   }))
   const [campos, setCampos] = useState(() => (equip?.campos ?? CAMPOS_CHILLER).map(c => ({ id: c.id, nome: c.nome, un: c.un, min: numTexto(c.min), max: numTexto(c.max) })))
   const [erro, setErro] = useState(''), [salvando, setSalvando] = useState(false)
@@ -83,12 +83,15 @@ function EditarEquip({ planta, equip, equips, onFechar, onSalvo }: { planta: Pla
     if (vazao != null && !(vazao > 0)) { setErro('Confira a vazão.'); return }
     const consumo = f.consumo.trim() ? parseNumeroBR(f.consumo) : null
     if (consumo != null && !(consumo > 0)) { setErro('Confira o consumo.'); return }
+    const ajuste = f.grupo === 'chiller' && f.ajuste.trim() ? parseNumeroBR(f.ajuste) : null
+    if (ajuste != null && !(ajuste >= -10 && ajuste <= 30)) { setErro('Confira a temperatura de ajuste da água.'); return }
+    if (ajuste != null && !campos.some(c => c.id === 'saida')) { setErro('Para usar a temperatura de ajuste, o técnico precisa ler a saída de água.'); return }
     const cs: Campo[] = []
     for (const c of campos) {
       if (!c.nome.trim()) { setErro('Dê um nome para cada leitura, ou remova a que não usa.'); return }
       const min = c.min.trim() ? parseNumeroBR(c.min) : null, max = c.max.trim() ? parseNumeroBR(c.max) : null
       if (Number.isNaN(min) || Number.isNaN(max) || (min != null && max != null && min > max)) { setErro(`Confira os limites de ${c.nome}.`); return }
-      cs.push({ id: c.id, nome: c.nome.trim(), un: c.un.trim(), min, max })
+      cs.push({ id: c.id, nome: c.nome.trim(), un: c.un.trim(), min, max, ...(c.id === 'saida' && ajuste != null ? { ajuste } : {}) })
     }
     const n = (s: string) => s.trim() || null
     const dados = { nome: f.nome.trim(), grupo: f.grupo, marca: n(f.marca), modelo: n(f.modelo), serie: n(f.serie), capacidade: n(f.capacidade), atende: n(f.atende), dados: n(f.dados), vazao: f.grupo === 'chiller' ? vazao : null, liga: bomba ? f.liga : [], par: bomba && f.par ? f.par : null, campos: cs, ativo: f.ativo, ...(temSimulacao(planta) ? { consumo } : {}) }
@@ -114,6 +117,7 @@ function EditarEquip({ planta, equip, equips, onFechar, onSalvo }: { planta: Pla
         <Rotulo t="Tipo"><select className="field" value={f.grupo} onChange={e => { const g = e.target.value as Grupo; setF(a => ({ ...a, grupo: g, par: '' })); if (!equip) setCampos(g === 'chiller' ? CAMPOS_CHILLER.map(c => ({ ...c, min: '', max: '' })) : []) }}>{GRUPOS.map(g => <option key={g.id} value={g.id}>{g.nome}</option>)}</select></Rotulo>
         {texto('marca', 'Marca')}{texto('modelo', 'Modelo')}{texto('serie', 'Número de série')}{texto('capacidade', 'Capacidade ou potência')}{texto('atende', 'Área que atende')}
         {f.grupo === 'chiller' && <Rotulo t="Vazão de água de projeto (m³/h)"><input className="field" inputMode="decimal" value={f.vazao} onChange={e => setF(a => ({ ...a, vazao: e.target.value }))} /></Rotulo>}
+        {f.grupo === 'chiller' && <Rotulo t="Água ajustada para sair a (°C)"><input className="field" inputMode="decimal" value={f.ajuste} onChange={e => setF(a => ({ ...a, ajuste: e.target.value }))} /></Rotulo>}
         {temSimulacao(planta) && <Rotulo t="Consumo a plena carga (kW)"><input className="field" inputMode="decimal" value={f.consumo} onChange={e => setF(a => ({ ...a, consumo: e.target.value }))} /></Rotulo>}
         {bomba && <Rotulo t="Reveza com"><select className="field" value={f.par} onChange={e => setF(a => ({ ...a, par: e.target.value }))}><option value="">Nenhuma</option>{pares.map(p => <option key={p.chave} value={p.chave}>{p.nome}</option>)}</select></Rotulo>}
       </div>

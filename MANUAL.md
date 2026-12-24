@@ -256,7 +256,8 @@ Acompanha uma central de água gelada operada manualmente: os técnicos lançam 
 - Parte da última leitura e deixa ligar, desligar ou pôr em falha qualquer máquina, pela lista ou tocando no 3D. Nada é gravado.
 - Mostra se os chillers ligados atendem a carga, a folga ou a falta em TR, o consumo em kW, o custo por dia e, com o volume de água do circuito, em quanto tempo a água esquenta.
 - "Se um chiller parar" diz, para cada chiller ligado, quanto faltaria e quais dos desligados cobrem. "Sugerir combinação" monta a de menor consumo que atende a carga.
-- A carga inicial vem da leitura (vazão de projeto x queda de temperatura) e pode ser ajustada.
+- O app não conhece a carga do prédio: "Cobre a carga informada" compara os chillers ligados com o valor que está na tela, e a tela diz se ele foi medido, digitado ou é chute. A carga medida é o que os chillers produziam na leitura (vazão de projeto x queda de temperatura). Dá para usar a da última leitura ou a maior dos últimos 12 meses.
+- No cadastro do chiller, "Água ajustada para sair a (°C)" permite saber se o prédio pedia mais: com a água mais de 1 °C acima do ajuste, a Operação avisa e a simulação faz a ressalva. Leitura que passa de 125% da placa fica fora do histórico, por ser provável erro de digitação.
 - Em Configurar ficam o consumo a plena carga de cada equipamento, o volume de água e a tarifa, todos opcionais. Sem consumo, o app estima 1,2 kW por TR nos chillers e usa os cv nas bombas. Requer `2026_12_27_operacao_simulacao.sql`; sem ela, a simulação funciona só com estimativas.
 - É conta por dados de placa, sem IA: não calcula vazão nem pressão das secundárias. As contas ficam em `lib/operacao/simulacao.ts`.
 

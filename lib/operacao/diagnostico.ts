@@ -1,6 +1,6 @@
 // Diagnóstico com IA: o que ela recebe da planta e como a resposta é lida.
 // Sem acesso a banco nem ao serviço de IA, para poder ser conferido à parte.
-import { avisos, comUnidade, num1, rendimento, type Equip, type Leitura, type Planta, type Ronda } from './regras'
+import { ajusteAgua, avisos, comUnidade, num1, rendimento, type Equip, type Leitura, type Planta, type Ronda } from './regras'
 
 export interface Diagnostico {
   id: string; planta_id: string; titulo: string; situacao: 'aberto' | 'resolvido'; solucao: string | null
@@ -72,7 +72,8 @@ export function relatorioPlanta(planta: Pick<Planta, 'nome' | 'intervalo_min' | 
   const nomes = (cs: string[]) => cs.map(nome).filter(Boolean).join(', ')
   const out = [`DADOS DA PLANTA: ${planta.nome}`, `Agora: ${diaHora(agora.toISOString())}. Uma leitura a cada ${planta.intervalo_min} min${planta.hora_inicio && planta.hora_fim ? `, das ${planta.hora_inicio.slice(0, 5)} às ${planta.hora_fim.slice(0, 5)}` : ''}.`, '', 'EQUIPAMENTOS (código: descrição)']
   for (const e of ativos) {
-    const lim = e.campos.filter(c => c.min != null || c.max != null).map(c => `limite de ${c.nome.toLowerCase()}: ${[c.min != null && `mínimo ${comUnidade(c.min, c.un)}`, c.max != null && `máximo ${comUnidade(c.max, c.un)}`].filter(Boolean).join(', ')}`)
+    const aj = ajusteAgua(e)
+    const lim = [...(aj != null ? [`ajustado para entregar água a ${comUnidade(aj, '°C')}`] : []), ...e.campos.filter(c => c.min != null || c.max != null).map(c => `limite de ${c.nome.toLowerCase()}: ${[c.min != null && `mínimo ${comUnidade(c.min, c.un)}`, c.max != null && `máximo ${comUnidade(c.max, c.un)}`].filter(Boolean).join(', ')}`)]
     out.push(`${e.chave}: ${[e.nome, [e.marca, e.modelo].filter(Boolean).join(' '), e.capacidade, e.atende && `atende ${e.atende}`, e.vazao && `vazão de projeto ${comUnidade(e.vazao, 'm³/h')}`,
       e.liga.length > 0 && nomes(e.liga) && `ligada a: ${nomes(e.liga)}`, e.par && nome(e.par) && `reveza com ${nome(e.par)} (uma é reserva da outra)`, ...lim, e.dados && umaLinha(e.dados, 500)].filter(Boolean).join('; ')}`)
   }

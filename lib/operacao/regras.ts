@@ -3,7 +3,7 @@
 
 export type Estado = 'ligado' | 'desligado' | 'falha'
 export type Grupo = 'chiller' | 'primaria' | 'secundaria' | 'vrf' | 'outro'
-export interface Campo { id: string; nome: string; un: string; min?: number | null; max?: number | null }
+export interface Campo { id: string; nome: string; un: string; min?: number | null; max?: number | null; ajuste?: number | null }
 export interface Planta {
   id: string; contrato_id: string; nome: string; desenho_path: string | null
   intervalo_min: number; hora_inicio: string | null; hora_fim: string | null
@@ -74,6 +74,16 @@ export function conferirRonda(equips: Equip[], corpo: any, opcoes: { agora?: num
   return { ok: true, feita_em: new Date(feita).toISOString(), leituras, observacao: obs || null }
 }
 
+/** Temperatura em que o chiller está ajustado para entregar a água (guardada na leitura de saída). */
+export const ajusteAgua = (e: Equip) => e.grupo === 'chiller' ? e.campos.find(c => c.id === 'saida')?.ajuste ?? null : null
+/** Folga normal do controle do chiller em torno do ajuste. */
+const TOLERANCIA_AJUSTE = 1
+/** Chiller ligado que não consegue baixar a água até o ajuste; null = não dá para saber. */
+export function acimaDoAjuste(e: Equip, l?: Leitura): boolean | null {
+  const a = ajusteAgua(e), v = l?.valores?.saida
+  return a == null || v == null || l?.estado !== 'ligado' ? null : v > a + TOLERANCIA_AJUSTE
+}
+
 /** Queda de temperatura da água no chiller e capacidade estimada pela vazão de projeto. */
 export function rendimento(e: Equip, l?: Leitura): { queda: number; tr: number | null } | null {
   const a = l?.valores?.entrada, b = l?.valores?.saida
@@ -97,6 +107,9 @@ export function avisos(equips: Equip[], ls: Leituras): Aviso[] {
       if (c.min != null && v < c.min) por('atencao', e, `${e.nome}: ${c.nome.toLowerCase()} em ${comUnidade(v, c.un)}, abaixo do limite de ${comUnidade(c.min, c.un)}.`)
     }
     if (e.grupo === 'chiller' && l.estado === 'ligado') {
+      const saida = e.campos.find(c => c.id === 'saida')
+      // acima do limite já saiu no aviso de cima
+      if (acimaDoAjuste(e, l) && !(saida?.max != null && l.valores!.saida > saida.max)) por('atencao', e, `${e.nome}: água saindo a ${comUnidade(l.valores!.saida, '°C')}, acima do ajuste de ${comUnidade(saida!.ajuste!, '°C')}. Ou acabou de partir, ou o prédio pede mais do que ele entrega, ou ele está rendendo menos.`)
       const r = rendimento(e, l)
       if (r && r.queda <= 0) por('grave', e, `${e.nome} está ligado, mas a água não sai mais fria do que entra.`)
       for (const [g, n] of [['primaria', 'primária'], ['secundaria', 'secundária']] as const) {
@@ -154,7 +167,7 @@ export function lerArquivoPlanta(texto: string): ArquivoPlanta {
     return { chave, nome, grupo: e.grupo as Grupo, marca: t(e.marca), modelo: t(e.modelo), serie: t(e.serie), capacidade: t(e.capacidade), atende: t(e.atende), dados: t(e.dados),
       liga: Array.isArray(e.liga) ? e.liga.filter((x: unknown) => typeof x === 'string') : [], par: t(e.par), vazao: typeof e.vazao === 'number' && e.vazao > 0 ? e.vazao : null,
       consumo: typeof e.consumo === 'number' && e.consumo > 0 ? e.consumo : null,
-      campos: Array.isArray(e.campos) ? e.campos.filter((c: any) => t(c?.id) && t(c?.nome)).map((c: any) => ({ id: c.id, nome: c.nome, un: t(c.un) ?? '', min: c.min ?? null, max: c.max ?? null })) : [] }
+      campos: Array.isArray(e.campos) ? e.campos.filter((c: any) => t(c?.id) && t(c?.nome)).map((c: any) => ({ id: c.id, nome: c.nome, un: t(c.un) ?? '', min: c.min ?? null, max: c.max ?? null, ...(typeof c.ajuste === 'number' ? { ajuste: c.ajuste } : {}) })) : [] }
   })
   return { nome: t(d.nome) ?? 'Planta', equipamentos, desenho: t(d.desenho) }
 }
