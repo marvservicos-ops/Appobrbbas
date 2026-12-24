@@ -23,7 +23,8 @@ export interface Ronda {
   id: string; planta_id: string; feita_em: string; leituras: Leituras; observacao: string | null
   tecnico_id: string | null; autor_nome: string; editada_em: string | null; editada_por: string | null
 }
-export interface Aviso { nivel: 'grave' | 'atencao'; texto: string; chave: string }
+export type TipoAviso = 'falha' | 'max' | 'min' | 'ajuste' | 'inverso' | 'sem_primaria' | 'sem_secundaria' | 'bomba_sobra' | 'par_duas' | 'par_nenhuma'
+export interface Aviso { nivel: 'grave' | 'atencao'; texto: string; chave: string; tipo?: TipoAviso; campo?: Campo; valor?: number }
 
 export const GRUPOS: { id: Grupo; nome: string }[] = [
   { id: 'chiller', nome: 'Chillers' },
@@ -96,39 +97,39 @@ export function rendimento(e: Equip, l?: Leitura): { queda: number; tr: number |
 export function avisos(equips: Equip[], ls: Leituras): Aviso[] {
   const out: Aviso[] = [], ativos = equips.filter(e => e.ativo && ls[e.chave])
   const est = (c: string) => ls[c]?.estado, ligado = (c: string) => est(c) === 'ligado'
-  const por = (nivel: Aviso['nivel'], e: Equip, texto: string) => out.push({ nivel, texto, chave: e.chave })
+  const por = (tipo: TipoAviso, nivel: Aviso['nivel'], e: Equip, texto: string, campo?: Campo, valor?: number) => out.push({ nivel, texto, chave: e.chave, tipo, campo, valor })
   for (const e of ativos) {
     const l = ls[e.chave]
-    if (l.estado === 'falha') por('grave', e, `${e.nome} está em falha.`)
+    if (l.estado === 'falha') por('falha', 'grave', e, `${e.nome} está em falha.`)
     if (l.estado !== 'desligado') for (const c of e.campos) {
       const v = l.valores?.[c.id]
       if (v == null) continue
-      if (c.max != null && v > c.max) por('atencao', e, `${e.nome}: ${c.nome.toLowerCase()} em ${comUnidade(v, c.un)}, acima do limite de ${comUnidade(c.max, c.un)}.`)
-      if (c.min != null && v < c.min) por('atencao', e, `${e.nome}: ${c.nome.toLowerCase()} em ${comUnidade(v, c.un)}, abaixo do limite de ${comUnidade(c.min, c.un)}.`)
+      if (c.max != null && v > c.max) por('max', 'atencao', e, `${e.nome}: ${c.nome.toLowerCase()} em ${comUnidade(v, c.un)}, acima do limite de ${comUnidade(c.max, c.un)}.`, c, v)
+      if (c.min != null && v < c.min) por('min', 'atencao', e, `${e.nome}: ${c.nome.toLowerCase()} em ${comUnidade(v, c.un)}, abaixo do limite de ${comUnidade(c.min, c.un)}.`, c, v)
     }
     if (e.grupo === 'chiller' && l.estado === 'ligado') {
       const saida = e.campos.find(c => c.id === 'saida')
       // acima do limite já saiu no aviso de cima
-      if (acimaDoAjuste(e, l) && !(saida?.max != null && l.valores!.saida > saida.max)) por('atencao', e, `${e.nome}: água saindo a ${comUnidade(l.valores!.saida, '°C')}, acima do ajuste de ${comUnidade(saida!.ajuste!, '°C')}. Ou acabou de partir, ou o prédio pede mais do que ele entrega, ou ele está rendendo menos.`)
+      if (acimaDoAjuste(e, l) && !(saida?.max != null && l.valores!.saida > saida.max)) por('ajuste', 'atencao', e, `${e.nome}: água saindo a ${comUnidade(l.valores!.saida, '°C')}, acima do ajuste de ${comUnidade(saida!.ajuste!, '°C')}. Ou acabou de partir, ou o prédio pede mais do que ele entrega, ou ele está rendendo menos.`, saida, l.valores!.saida)
       const r = rendimento(e, l)
-      if (r && r.queda <= 0) por('grave', e, `${e.nome} está ligado, mas a água não sai mais fria do que entra.`)
+      if (r && r.queda <= 0) por('inverso', 'grave', e, `${e.nome} está ligado, mas a água não sai mais fria do que entra.`)
       for (const [g, n] of [['primaria', 'primária'], ['secundaria', 'secundária']] as const) {
         const bs = ativos.filter(b => b.grupo === g && b.liga.includes(e.chave))
-        if (bs.length && !bs.some(b => ligado(b.chave))) por(g === 'primaria' ? 'grave' : 'atencao', e, `${e.nome} está ligado sem nenhuma bomba ${n} ligada.`)
+        if (bs.length && !bs.some(b => ligado(b.chave))) por(g === 'primaria' ? 'sem_primaria' : 'sem_secundaria', g === 'primaria' ? 'grave' : 'atencao', e, `${e.nome} está ligado sem nenhuma bomba ${n} ligada.`)
       }
     }
-    if (e.grupo === 'primaria' && l.estado === 'ligado' && e.liga.length && !e.liga.some(ligado)) por('atencao', e, `${e.nome} está ligada com o chiller parado.`)
+    if (e.grupo === 'primaria' && l.estado === 'ligado' && e.liga.length && !e.liga.some(ligado)) por('bomba_sobra', 'atencao', e, `${e.nome} está ligada com o chiller parado.`)
     const p = e.par ? ativos.find(x => x.chave === e.par) : null
     if (p && e.chave < p.chave) {
-      if (ligado(e.chave) && ligado(p.chave)) por('atencao', e, `${e.nome} e ${p.nome} estão ligadas ao mesmo tempo, e uma é reserva da outra.`)
-      if (!ligado(e.chave) && !ligado(p.chave)) por('grave', e, `${e.nome} e ${p.nome} estão paradas${e.atende ? `: ${e.atende} sem bomba` : ''}.`)
+      if (ligado(e.chave) && ligado(p.chave)) por('par_duas', 'atencao', e, `${e.nome} e ${p.nome} estão ligadas ao mesmo tempo, e uma é reserva da outra.`)
+      if (!ligado(e.chave) && !ligado(p.chave)) por('par_nenhuma', 'grave', e, `${e.nome} e ${p.nome} estão paradas${e.atende ? `: ${e.atende} sem bomba` : ''}.`)
     }
   }
   return out.sort((a, b) => Number(b.nivel === 'grave') - Number(a.nivel === 'grave'))
 }
 
-const TOLERANCIA_MIN = 15
-const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5))
+export const TOLERANCIA_MIN = 15
+export const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5))
 /** Situação da próxima leitura. Usa o relógio de quem está olhando (Brasil). */
 export function situacao(p: Pick<Planta, 'intervalo_min' | 'hora_inicio' | 'hora_fim'>, ultima: string | null, agora = new Date()):
   { tipo: 'sem' | 'em_dia' | 'atrasada' | 'fora'; minutos: number | null } {

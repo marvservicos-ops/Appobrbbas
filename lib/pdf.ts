@@ -13,10 +13,15 @@ export async function gerarPdfsDeUrls(
   urls: string[],
   opcoes: { cookies?: CookieSessao[]; seletorPronto?: string } = {},
 ): Promise<Buffer[]> {
+  // CHROME_PATH: só para testar na máquina de quem desenvolve
+  const local = process.env.CHROME_PATH
+  const executablePath = local ?? await chromium.executablePath(CHROMIUM_PACK_URL)
   const browser = await puppeteer.launch({
-    args: chromium.args,
+    args: local ? [] : chromium.args,
+    // O servidor roda em UTC: sem isto, as horas do documento saem 3 h adiantadas.
+    env: { ...process.env, TZ: 'America/Sao_Paulo' },
     defaultViewport: { width: 1240, height: 1754, deviceScaleFactor: 1 },
-    executablePath: await chromium.executablePath(CHROMIUM_PACK_URL),
+    executablePath,
     headless: true,
   })
 
