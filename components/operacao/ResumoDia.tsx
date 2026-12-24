@@ -15,7 +15,8 @@ const compartilha = (f: File) => typeof navigator !== 'undefined' && typeof navi
 
 export default function ResumoDia({ plantaId, onVoltar }: { plantaId: string; onVoltar: () => void }) {
   const [sb] = useState(createClient)
-  const [dia, setDia] = useState(hojeLocal())
+  // De manhã se confere e manda o dia anterior; à tarde, interessa o de hoje
+  const [dia, setDia] = useState(() => new Date().getHours() < 12 ? somarDias(hojeLocal(), -1) : hojeLocal())
   const [d, setD] = useState<Dia | null>(null), [casos, setCasos] = useState<{ id: string; titulo: string; situacao: string }[]>([])
   const [esc, setEsc] = useState<Escolhas>({ comentario: '', marcas: {} })
   const [recado, setRecado] = useState(''), [erro, setErro] = useState(''), [ok, setOk] = useState('')
