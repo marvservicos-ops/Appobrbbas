@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { parseData } from '@/lib/datas'
 import { FUSO, horaMs, meiaNoite, noRelatorio } from '@/lib/operacao/resumo'
 import { carregarDia, type Dia } from '@/lib/operacao/resumoDados'
+import { ARQUIVOS_MARCA, FONTES_PDF, MARCA } from '@/lib/propostas/marca'
 import ResumoPainel from '@/components/operacao/ResumoPainel'
 import { PrintCarregando, PrintNaoEncontrado } from '../../Estados'
 
@@ -26,28 +27,33 @@ export default function OperacaoPrintPage() {
   if (falhou) return <PrintNaoEncontrado texto="Não foi possível abrir este relatório." voltarHref="/manutencoes" voltarTexto="Voltar às manutenções" />
   if (!d) return <PrintCarregando texto="Preparando relatório..." />
   const { resumo: r, escolhas: e } = d, oc = r.ocorrencias.filter(o => noRelatorio(e, o.id, true)), obs = r.observacoes.filter(o => noRelatorio(e, o.id, false))
-  const h3 = 'font-syne font-semibold text-[#0F172A] mb-1'
+  const h3 = 'font-bold text-[#0A1A2F] mb-1'
   return (
     <>
       <style>{`
-        @page { size: A4; margin: 12mm; }
+        ${FONTES_PDF.map(f => `@font-face { font-family: 'Archivo'; src: url('${f.arquivo}') format('woff'); font-weight: ${f.peso}; }`).join('\n')}
+        @page { size: A4; margin: 10mm 0; }
+        @page :first { margin-top: 0; }
         @media print { .no-print { display: none !important; } }
         html, body { background: white !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .relatorio, .relatorio * { font-family: 'Archivo', sans-serif !important; }
       `}</style>
-      <div className="no-print fixed top-3 right-3 z-10 flex gap-2"><button className="btn-primary" onClick={() => window.print()}>Imprimir ou salvar PDF</button></div>
-      <main className="mx-auto text-[#0F172A]" style={{ width: '186mm', paddingTop: 0 }}>
-        <header className="flex items-end justify-between gap-6 border-b-2 border-[#0F172A] pb-2.5 mb-3">
-          <div className="flex items-end gap-5"><img src="/marv-logo.png" alt="MARV Manutenção e Serviços" className="h-9 w-auto mb-1 shrink-0" />
-            <div><h1 className="font-syne font-bold text-xl">Relatório diário da operação</h1>
-            <p className="text-sm text-[#475569]">{[d.planta.nome, contrato?.empresa, contrato?.numero && `contrato ${contrato.numero}`].filter(Boolean).join(', ')}</p></div></div>
-          <p className="text-right shrink-0"><span className="block text-xl font-semibold">{parseData(dia).toLocaleDateString('pt-BR')}</span><span className="block text-sm text-[#475569]">{parseData(dia).toLocaleDateString('pt-BR', { weekday: 'long' })}</span></p>
+      <div className="no-print fixed bottom-4 right-4 z-10 flex gap-2"><button className="btn-primary" onClick={() => window.print()}>Imprimir ou salvar PDF</button></div>
+      <main className="relatorio mx-auto text-[#1B2430]" style={{ width: '210mm' }}>
+        <header className="bg-[#0A1A2F] text-white px-[12mm] py-[6mm] mb-3 flex items-center justify-between gap-8">
+          <img src={ARQUIVOS_MARCA.principalNegativaJusta.caminho} alt={MARCA.nomeComercial} className="h-10 w-auto shrink-0" />
+          <div className="border-l-2 border-[#3C8DDB] pl-4 min-w-0"><h1 className="font-bold text-xl leading-tight">Relatório diário da operação</h1>
+            <p className="text-[15px] font-medium leading-snug first-letter:uppercase">{parseData(dia).toLocaleDateString('pt-BR', { weekday: 'long' })}, {parseData(dia).toLocaleDateString('pt-BR')}</p>
+            <p className="text-sm leading-snug text-[#D5DAE0]">{[d.planta.nome, contrato?.empresa, contrato?.numero && `contrato ${contrato.numero}`].filter(Boolean).join(', ')}</p></div>
         </header>
+        <div className="px-[12mm]">
         <ResumoPainel r={r} papel>
           {e.comentario && <section className="break-inside-avoid"><h3 className={h3}>Recado da MARV</h3><p className="text-sm leading-relaxed whitespace-pre-line">{e.comentario}</p></section>}
           {(oc.length > 0 || obs.length > 0) && <section className="break-inside-avoid"><h3 className={h3}>Ocorrências e observações</h3>
             <ul className="list-disc pl-5 text-sm space-y-0.5">{oc.map(o => <li key={o.id}>{o.texto}</li>)}{obs.map(o => <li key={o.id} className="whitespace-pre-line">{horaMs(new Date(o.em).getTime())}: {o.texto}</li>)}</ul></section>}
         </ResumoPainel>
-        <footer className="mt-4 pt-2 border-t border-[#CBD5E1] text-xs text-[#64748B]">Baseado nas leituras feitas pela equipe da MARV na casa de máquinas{Date.now() < meiaNoite(dia) + 86400000 ? `. Dia em andamento, com leituras até ${horaMs(Date.now())}` : ''}. Emitido em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: FUSO })}.</footer>
+        <footer className="break-inside-avoid mt-3 pt-1.5 border-t border-[#D5DAE0] text-xs text-[#5A6573]"><p>Baseado nas leituras feitas pela equipe da MARV na casa de máquinas{Date.now() < meiaNoite(dia) + 86400000 ? `. Dia em andamento, com leituras até ${horaMs(Date.now())}` : ''}. Emitido em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: FUSO })}.</p><p className="text-[9px] leading-snug mt-1">{MARCA.rodape1}<br />{MARCA.rodape2}</p></footer>
+        </div>
       </main>
     </>
   )
