@@ -50,7 +50,7 @@ function Agua({ m, r, faixa, t: tm, baixo }: { m: MaquinaDia; r: Resumo; faixa: 
     <figure className="min-w-0 break-inside-avoid">
       <figcaption className={`text-sm ${tm.texto} tabular-nums`}><span className={`block font-medium ${tm.titulo}`}>{m.equip.nome}</span>
         {p ? `Às ${horaMs(p.t)}: ${[p.valores.entrada != null && `entrada ${num1(p.valores.entrada)}`, p.valores.saida != null && `saída ${num1(p.valores.saida)} °C`].filter(Boolean).join(', ')}`
-          : saida ? `Saída média ${num1(saida.media)} °C, de ${num1(saida.min)} a ${num1(saida.max)}` : 'Sem temperatura de saída'}</figcaption>
+          : saida ? `Saída média ${num1(saida.media)} °C, de ${num1(saida.min)} a ${num1(saida.max)}` : m.serie.some(s => s.partida && s.valores.saida != null) ? 'Só leitura da partida' : 'Sem temperatura de saída'}</figcaption>
       <svg viewBox={`0 0 ${L} ${A}`} className="w-full h-auto mt-1 touch-pan-y" role="img" aria-label={`Temperatura da água no ${m.equip.nome}`} onPointerMove={mover} onPointerDown={mover} onPointerLeave={() => setFoco(null)}>
         {ys.map(v => <g key={v}><line x1={esq} x2={L - dir} y1={y(v)} y2={y(v)} stroke={tm.grade} /><text x={esq - 5} y={y(v) + 3.5} textAnchor="end" fontSize="10.5" fill={tm.eixo}>{v}</text></g>)}
         {marcas(r).map(t => <text key={t} x={x(t)} y={A - 4} textAnchor={t === r.fim ? 'end' : 'middle'} fontSize="10.5" fill={tm.eixo}>{rotulo(r, t)}</text>)}
@@ -59,6 +59,7 @@ function Agua({ m, r, faixa, t: tm, baixo }: { m: MaquinaDia; r: Resumo; faixa: 
         {(['entrada', 'saida'] as const).map(k => grupos(k).map((g, i) => g.length > 1
           ? <polyline key={k + i} points={g.map(q => `${x(q.t)},${y(q.v)}`).join(' ')} fill="none" stroke={tm.agua[k]} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
           : <circle key={k + i} cx={x(g[0].t)} cy={y(g[0].v)} r="4" fill={tm.agua[k]} stroke="#fff" strokeWidth="2" />))}
+        {pts.filter(q => q.partida).map(q => (['entrada', 'saida'] as const).map(k => q.valores[k] != null && <circle key={k + q.t} cx={x(q.t)} cy={y(q.valores[k])} r="3.5" fill="#fff" stroke={tm.agua[k]} strokeWidth="2" />))}
         {p && <g><line x1={x(p.t)} x2={x(p.t)} y1={topo} y2={A - base} stroke="#94A3B8" />{(['entrada', 'saida'] as const).map(k => p.valores[k] != null && <circle key={k} cx={x(p.t)} cy={y(p.valores[k])} r="4.5" fill={tm.agua[k]} stroke="#fff" strokeWidth="2" />)}</g>}
       </svg>
     </figure>
@@ -72,15 +73,16 @@ export default function ResumoPainel({ r, papel = false, children }: { r: Resumo
   if (!r.feitas) return <><p className={papel ? 'text-base' : tm.texto}>{fraseDoDia(r)}</p>{children}</>
   const chillers = r.maquinas.filter(m => m.equip.grupo === 'chiller')
   const usadas = r.maquinas.filter(m => m.equip.grupo === 'chiller' || m.ligado || m.falha || r.emFalha.some(e => e.chave === m.equip.chave) || m.serie.some(s => s.ligado)), paradas = r.maquinas.filter(m => !usadas.includes(m))
-  const comAgua = chillers.filter(m => m.faixas.some(f => f.campo.id === 'entrada' || f.campo.id === 'saida'))
-  const vs = comAgua.flatMap(m => [...m.faixas.filter(f => f.campo.id === 'entrada' || f.campo.id === 'saida').flatMap(f => [f.min, f.max]), m.equip.campos.find(c => c.id === 'saida')?.ajuste ?? null]).filter((v): v is number => v != null)
+  const agua = (m: MaquinaDia) => m.serie.filter(s => s.ligado).flatMap(s => [s.valores.entrada, s.valores.saida]).filter(v => v != null)
+  const comAgua = chillers.filter(m => agua(m).length), partidas = comAgua.flatMap(m => m.serie.filter(s => s.partida && (s.valores.entrada != null || s.valores.saida != null)).map(s => `${m.equip.nome} às ${horaMs(s.t)}`))
+  const vs = comAgua.flatMap(m => [...agua(m), m.equip.campos.find(c => c.id === 'saida')?.ajuste ?? null]).filter((v): v is number => v != null)
   const faixa: [number, number] = [Math.floor(Math.min(...vs) - 1), Math.ceil(Math.max(...vs) + 1)]
   const outras = r.maquinas.flatMap(m => m.faixas.filter(f => !(m.equip.grupo === 'chiller' && (f.campo.id === 'entrada' || f.campo.id === 'saida'))).map(f => ({ m, f })))
   const pos = (t: number) => Math.min(100, Math.max(0, (t - r.ini) / (r.fim - r.ini) * 100))
   const parcial = r.ate < r.fim, h3 = `font-syne ${papel ? 'font-bold' : 'font-semibold'} ${tm.titulo}`
   const numeros: [string, string, string][] = [
     ['Chillers que operaram', `${r.operaram.length} de ${chillers.length}`, ''],
-    ['Saída de água, média', r.saidaMedia != null ? `${num1(r.saidaMedia)} °C` : 'sem leitura', ''],
+    ['Saída de água, média', r.saidaMedia != null ? `${num1(r.saidaMedia)} °C` : partidas.length ? 'só partida' : 'sem leitura', ''],
     ['Equipamentos em falha', String(r.emFalha.length), ''],
     ['Leituras feitas', r.feitas >= r.esperadas ? String(r.feitas) : `${r.feitas} de ${r.esperadas}`, parcial ? `até ${horaMs(r.ate)}` : ''],
   ]
@@ -119,6 +121,7 @@ export default function ResumoPainel({ r, papel = false, children }: { r: Resumo
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 mb-2 break-after-avoid"><h3 className={h3}>Temperatura da água gelada (°C)</h3>
           <Legenda t={tm} itens={[['Entrada no chiller', { height: 3, background: tm.agua.entrada }], ['Saída do chiller', { height: 3, background: tm.agua.saida }]]} /></div>
         <div className={`grid gap-x-8 gap-y-4 ${papel ? 'grid-cols-2' : 'md:grid-cols-2'}`}>{comAgua.map(m => <Agua key={m.equip.chave} t={tm} baixo={papel && comAgua.length > 2} m={m} r={r} faixa={faixa} />)}</div>
+        {partidas.length > 0 && <p className={`text-sm ${tm.texto} mt-1`}>Fora da média, com o chiller recém-ligado e a água ainda gelando (ponto vazado): {lista(partidas)}.</p>}
       </section>}
 
       {outras.length > 0 && <section className="break-inside-avoid">
