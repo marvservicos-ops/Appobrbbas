@@ -169,13 +169,13 @@ function Tecnicos({ planta }: { planta: Planta }) {
   return (
     <section className="card space-y-4">
       <div><h3 className="font-syne font-semibold text-lg text-[#0F172A]">Técnicos</h3>
-        <p className="text-sm text-[#475569] max-w-prose">Eles abrem o link no celular e entram com o PIN. Só enxergam a operação desta planta.</p></div>
+        <p className="text-sm text-[#475569] max-w-prose">O link é um só para a planta. No telefone da operação, entre uma vez com o PIN de qualquer técnico e deixe aberto: em cada leitura, a pessoa toca no próprio nome. Pelo link só se vê a operação desta planta.</p></div>
       {link ? (
-        <div><Rotulo t="Link dos técnicos"><input readOnly className="field" value={link} onFocus={e => e.target.select()} /></Rotulo>
+        <div><Rotulo t="Link da operação"><input readOnly className="field" value={link} onFocus={e => e.target.select()} /></Rotulo>
           <div className="flex flex-wrap gap-2 mt-2">
             <button className="btn-secondary" onClick={async () => { try { await navigator.clipboard.writeText(link); setCopiado(true); setTimeout(() => setCopiado(false), 2500) } catch { setErro('Não consegui copiar. Toque no link e copie à mão.') } }}>{copiado ? 'Copiado' : 'Copiar link'}</button>
-            <button className="min-h-11 px-3 text-sm text-[#B91C1C]" disabled={ocupado} onClick={() => { if (confirm('Trocar o link? O atual para de funcionar para todos os técnicos.')) agir({ acao: 'link' }) }}>Trocar link</button></div></div>
-      ) : d && <button className="btn-primary" disabled={ocupado} onClick={() => agir({ acao: 'link' })}>Criar link dos técnicos</button>}
+            <button className="min-h-11 px-3 text-sm text-[#B91C1C]" disabled={ocupado} onClick={() => { if (confirm('Trocar o link? O atual para de funcionar em todos os telefones.')) agir({ acao: 'link' }) }}>Trocar link</button></div></div>
+      ) : d && <button className="btn-primary" disabled={ocupado} onClick={() => agir({ acao: 'link' })}>Criar link da operação</button>}
       {pin && <div role="status" className="bg-[#EEF2FF] rounded-lg p-4"><p className="text-sm text-[#334155]">PIN de {pin.nome}. Anote e passe para a pessoa: ele não aparece de novo.</p>
         <p className="text-3xl font-semibold tracking-[0.2em] tabular-nums text-[#0F172A] my-1">{pin.pin}</p><button className="min-h-11 text-sm font-medium text-[#2F55D4]" onClick={() => setPin(null)}>Já anotei</button></div>}
       {d && d.tecnicos.length > 0 && <ul className="divide-y divide-[#E2E8F0] border-y border-[#E2E8F0]">{d.tecnicos.map(t => (

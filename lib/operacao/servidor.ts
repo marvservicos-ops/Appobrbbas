@@ -12,7 +12,7 @@ export async function plantaDoLink(token: string): Promise<string | null> {
 }
 
 /** Técnico da sessão, se ela vale para a planta deste link. */
-export async function tecnicoDaSessao(token: string): Promise<{ id: string; nome: string; planta_id: string } | null> {
+export async function tecnicoDaSessao(token: string): Promise<{ id: string; nome: string; planta_id: string; sessao: string; expira: string } | null> {
   const sessao = cookies().get(COOKIE_OPERACAO)?.value
   if (!ehUuid(sessao)) return null
   const planta = await plantaDoLink(token)
@@ -21,5 +21,5 @@ export async function tecnicoDaSessao(token: string): Promise<{ id: string; nome
   const { data: s } = await sb.from('operacao_sessoes').select('tecnico_id, expires_at').eq('id', sessao).maybeSingle()
   if (!s || new Date(s.expires_at) < new Date()) return null
   const { data: t } = await sb.from('operacao_tecnicos').select('id, nome, planta_id, ativo').eq('id', s.tecnico_id).maybeSingle()
-  return t && t.ativo && t.planta_id === planta ? { id: t.id, nome: t.nome, planta_id: planta } : null
+  return t && t.ativo && t.planta_id === planta ? { id: t.id, nome: t.nome, planta_id: planta, sessao, expira: s.expires_at } : null
 }
