@@ -73,7 +73,7 @@ export default function OperacaoTecnico({ token }: { token: string }) {
     <main className="min-h-dvh bg-white flex justify-center px-5 pt-[14vh]">
       <form onSubmit={entrar} className="w-full max-w-xs">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/marv-logo.png" alt="MARV" className="h-7 w-auto mb-8" />
+        <img src="/marv-logo-app.png" alt="MARV" className="h-7 w-auto mb-8" />
         <h1 className="font-syne font-bold text-2xl text-[#0F172A] mb-6">Operação</h1>
         <label htmlFor="pin" className="block text-sm font-medium text-[#334155] mb-1">PIN</label>
         <input id="pin" className="field !text-2xl tracking-[0.3em] tabular-nums" inputMode="numeric" autoComplete="off" maxLength={6} autoFocus value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} />
