@@ -11,14 +11,14 @@ import { useAccess } from '@/lib/useAccess'
 import { dataLocal, mesLocal } from '@/lib/datas'
 import { mensagemErro } from '@/lib/erros'
 import { nomeCompetencia, somarMeses } from '@/lib/manutencaoRelatorios'
-import { carregarArea, lerArquivoArea } from '@/lib/manutencao/areas'
+import { carregarArea, ehSite, lerArquivoArea } from '@/lib/manutencao/areas'
 import type { Equipamento } from '@/lib/types'
 import type { Estados3D } from '@/components/Quadro3D'
 
 const Quadro3D = dynamic(() => import('@/components/Quadro3D'), { ssr: false })
 
 type Maquina = Equipamento & { grupo_id: string | null; chave_3d: string | null; controle_mensal: boolean }
-interface Area { id: string; nome: string; desenho_path: string | null }
+interface Area { id: string; nome: string; desenho_path: string | null; chave_3d?: string | null }
 interface Marca { id: string; equipamento_id: string; competencia: string; observacao: string | null; marcada_por: string; marcada_em: string }
 
 const SEM_AREA = 'sem'
@@ -35,6 +35,7 @@ export default function ControleMensal({ contratoId }: { contratoId: string }) {
   const [mesEscolhido, setMes] = useState<string | null>(null) // vazio = mês atual, que vira sozinho
   const [hoje, setHoje] = useState(mesLocal())
   const [areaId, setAreaId] = useState('')
+  const [noDesenho, setNoDesenho] = useState<string[]>([]) // áreas que o desenho do site mostra por dentro
   const [sel, setSel] = useState<string | null>(null)
   const [fotos, setFotos] = useState<{ id: string; lista: string[] } | null>(null)
   const [ampliada, setAmpliada] = useState<string | null>(null)
@@ -75,16 +76,23 @@ export default function ControleMensal({ contratoId }: { contratoId: string }) {
 
   const opcoes = useMemo(() => {
     const l: Area[] = areas.filter(a => a.desenho_path || (maquinas ?? []).some(m => m.grupo_id === a.id))
+    l.sort((a, b) => Number(ehSite(b.desenho_path)) - Number(ehSite(a.desenho_path))) // o site inteiro vem primeiro
     return (maquinas ?? []).some(m => !m.grupo_id) ? [...l, { id: SEM_AREA, nome: 'Sem grupo', desenho_path: null }] : l
   }, [areas, maquinas])
   const area = opcoes.find(a => a.id === areaId) ?? opcoes[0] ?? null
-  const daArea = useMemo(() => doMes.filter(m => (m.grupo_id ?? SEM_AREA) === area?.id), [doMes, area?.id])
+  // O site inteiro reúne as máquinas de todas as áreas, e a área que está nele abre no mesmo desenho
+  const site = opcoes.find(a => ehSite(a.desenho_path)) ?? null, noSite = !!site && area?.id === site.id
+  const dentroDoSite = !!area?.chave_3d && (!area.desenho_path || noDesenho.includes(area.chave_3d))
+  const desenho = (site && dentroDoSite ? site.desenho_path : area?.desenho_path) ?? null, desenhoSite = ehSite(desenho)
+  const daArea = useMemo(() => noSite ? doMes : doMes.filter(m => (m.grupo_id ?? SEM_AREA) === area?.id), [doMes, area?.id, noSite])
+  const nomeArea = useMemo(() => new Map(areas.map(a => [a.id, a.nome])), [areas])
+  const resumo = (m: Maquina) => [noSite && m.grupo_id && m.grupo_id !== site?.id ? nomeArea.get(m.grupo_id) : null, detalhe(m)].filter(Boolean).join(' · ')
   const faltam = daArea.filter(m => m.controle_mensal && !feitas.has(m.id)), prontas = daArea.filter(m => feitas.has(m.id)), fora = daArea.filter(m => !m.controle_mensal && !feitas.has(m.id))
   const estados = useMemo(() => {
     const r: Estados3D = {}
-    for (const m of daArea) if (m.chave_3d) r[m.chave_3d] = { nome: m.nome, estado: feitas.has(m.id) ? 'feita' : m.controle_mensal ? 'falta' : 'fora' }
+    for (const m of desenhoSite ? doMes : daArea) if (m.chave_3d) r[m.chave_3d] = { nome: m.nome, estado: feitas.has(m.id) ? 'feita' : m.controle_mensal ? 'falta' : 'fora' }
     return r
-  }, [daArea, feitas])
+  }, [daArea, doMes, desenhoSite, feitas])
   const escolhida = daArea.find(m => m.id === sel) ?? null, marca = escolhida ? feitas.get(escolhida.id) : undefined
   useEffect(() => { setObs(marca?.observacao ?? '') }, [marca?.id, marca?.observacao, sel])
   useEffect(() => { if (sel) ficha.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [sel])
@@ -128,7 +136,7 @@ export default function ControleMensal({ contratoId }: { contratoId: string }) {
     <li key={m.id} className={`flex items-center gap-3 px-4 py-2 ${sel === m.id ? 'bg-[#EEF2FF]' : ''}`}>
       <button type="button" onClick={() => setSel(m.id)} aria-pressed={sel === m.id} className="flex-1 min-w-0 min-h-11 text-left">
         <span className="block text-sm font-medium text-[#0F172A]">{m.nome}</span>
-        <span className="block text-xs text-[#64748B] truncate">{texto ?? detalhe(m)}</span>
+        <span className="block text-xs text-[#64748B] truncate">{texto ?? resumo(m)}</span>
       </button>
       {direita}
     </li>
@@ -159,18 +167,19 @@ export default function ControleMensal({ contratoId }: { contratoId: string }) {
 
         {opcoes.length > 1 && (
           <div className="flex flex-wrap gap-2" role="group" aria-label="Áreas">
-            {opcoes.map(a => { const c = conta(doMes.filter(m => (m.grupo_id ?? SEM_AREA) === a.id)); return (
+            {opcoes.map(a => { const c = conta(ehSite(a.desenho_path) ? doMes : doMes.filter(m => (m.grupo_id ?? SEM_AREA) === a.id)); return (
               <button key={a.id} aria-pressed={a.id === area?.id} onClick={() => { setAreaId(a.id); setSel(null) }}
                 className={`min-h-11 px-4 rounded-lg border text-sm font-medium ${a.id === area?.id ? 'border-[#4F7CFF] bg-[#EEF2FF] text-[#2B4BC0]' : 'border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]'}`}>{a.nome} <span className="tabular-nums">{c.feitas}/{c.total}</span></button>) })}
           </div>
         )}
 
-        {area?.desenho_path && <div>
-          <Quadro3D path={area.desenho_path} estados={estados} sel={escolhida?.chave_3d ?? null} rodape={escolhida && <div className="flex items-center justify-between gap-3 px-4 py-2">
+        {desenho && <div>
+          <Quadro3D path={desenho} estados={estados} sel={escolhida?.chave_3d ?? null} area={area?.chave_3d} onAreas={setNoDesenho} onArea={c => { const a = opcoes.find(x => x.chave_3d === c); if (a) setAreaId(a.id) }} rodape={escolhida && <div className="flex items-center justify-between gap-3 px-4 py-2">
             <span className="min-w-0"><span className="block font-semibold text-[#0F172A] truncate">{escolhida.nome}</span><span className="block text-sm text-[#475569] truncate">{erro || (marca ? `Feita por ${marca.marcada_por || 'usuário'}` : detalhe(escolhida))}</span></span>
             {!marca && escolhida.controle_mensal && <button className="btn-primary shrink-0" disabled={!!ocupado} onClick={() => marcar(escolhida)}>{ocupado === escolhida.id ? 'Salvando…' : 'Marcar como feita'}</button>}
           </div>} onEscolher={(chave, f) => {
-            const m = chave ? daArea.find(x => x.chave_3d === chave) : null
+            const m = chave ? daArea.find(x => x.chave_3d === chave) ?? (desenhoSite ? doMes.find(x => x.chave_3d === chave) : null) : null
+            if (m && site && !daArea.includes(m)) setAreaId(site.id) // tocou em máquina de outro prédio
             setSel(m?.id ?? null); setFotos(m ? { id: m.id, lista: f } : null)
           }} />
           <p className="flex flex-wrap gap-x-5 gap-y-1 mt-2 text-sm text-[#475569]">

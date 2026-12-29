@@ -6,13 +6,15 @@ import { createClient } from '@/lib/supabase/client'
 export type Estados3D = Record<string, { nome: string; estado?: string; texto?: string }>
 
 /** Desenho 3D (arquivo privado, numa moldura isolada) com o estado de cada máquina, pela chave dela no desenho. `estados` precisa vir memorizado. */
-export default function Quadro3D({ path, estados, sel, rodape, onEscolher }: { path: string; estados: Estados3D; sel: string | null; /** aparece embaixo do desenho só em tela cheia */ rodape?: React.ReactNode; onEscolher: (chave: string | null, fotos: string[]) => void }) {
+export default function Quadro3D({ path, estados, sel, area, rodape, onEscolher, onAreas, onArea }: { path: string; estados: Estados3D; sel: string | null; /** no desenho do site inteiro, a área que o app está mostrando */ area?: string | null; /** aparece embaixo do desenho só em tela cheia */ rodape?: React.ReactNode; onEscolher: (chave: string | null, fotos: string[]) => void; /** o desenho do site inteiro avisa quais áreas ele mostra por dentro */ onAreas?: (chaves: string[]) => void; /** entrou em outra área pelo próprio desenho */ onArea?: (chave: string) => void }) {
   const quadro = useRef<HTMLIFrameElement>(null)
   const [html, setHtml] = useState('')
   const [erro, setErro] = useState('')
   const [pronto, setPronto] = useState(0)
   const [cheia, setCheia] = useState(false)
   const escolher = useRef(onEscolher); escolher.current = onEscolher
+  const avisarAreas = useRef(onAreas); avisarAreas.current = onAreas
+  const mudarArea = useRef(onArea); mudarArea.current = onArea
 
   useEffect(() => {
     let vivo = true
@@ -29,7 +31,8 @@ export default function Quadro3D({ path, estados, sel, rodape, onEscolher }: { p
   useEffect(() => {
     const ouve = (e: MessageEvent) => {
       if (!quadro.current || e.source !== quadro.current.contentWindow) return
-      if (e.data?.cag === 'pronto') setPronto(n => n + 1)
+      if (e.data?.cag === 'pronto') { setPronto(n => n + 1); if (Array.isArray(e.data.areas)) avisarAreas.current?.(e.data.areas.filter((a: unknown) => typeof a === 'string')) }
+      if (e.data?.cag === 'area' && typeof e.data.area === 'string') mudarArea.current?.(e.data.area)
       if (e.data?.cag === 'tela') setCheia(e.data.cheia === true)
       if (e.data?.cag === 'escolhe' && (typeof e.data.id === 'string' || e.data.id === null)) {
         const fotos = Array.isArray(e.data.fotos) ? e.data.fotos.filter((f: unknown) => typeof f === 'string' && f.startsWith('data:image/jpeg;base64,')) : []
@@ -41,8 +44,8 @@ export default function Quadro3D({ path, estados, sel, rodape, onEscolher }: { p
   }, [])
 
   useEffect(() => {
-    if (pronto) quadro.current?.contentWindow?.postMessage({ cag: 'estado', equip: estados, sel }, '*')
-  }, [pronto, estados, sel])
+    if (pronto) quadro.current?.contentWindow?.postMessage({ cag: 'estado', equip: estados, sel, area: area ?? null }, '*')
+  }, [pronto, estados, sel, area])
 
   // tela cheia: a página de trás não rola e Esc fecha
   useEffect(() => {
