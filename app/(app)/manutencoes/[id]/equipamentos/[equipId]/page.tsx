@@ -8,10 +8,12 @@ import { createClient } from '@/lib/supabase/client'
 import { converterSeForHeic } from '@/lib/utils/heic'
 import { validarPdf } from '@/lib/utils/pdf'
 import { sanitizarNomeArquivo } from '@/lib/utils/nomeArquivo'
-import { Equipamento } from '@/lib/types'
 import { mensagemErro } from '@/lib/erros'
 import { urlPublica, qrImagemUrl } from '@/app/pub/qr'
 import { corTipo } from '@/components/manutencao/tiposEquipamento'
+import FormEquipamento, { fmtCapacidade, type EquipamentoComGrupo, type Grupo } from '@/components/manutencao/FormEquipamento'
+import { BUCKET_3D, fotoPrivada } from '@/lib/manutencao/areas'
+import { formatarData } from '@/lib/datas'
 
 
 function QrModal({ equipId }: { equipId: string }) {
@@ -126,7 +128,7 @@ function DadosTecnicos({ equipId }: { equipId: string }) {
   }
 
   return (
-    <div className="card md:col-span-2">
+    <div className="card md:col-span-3">
       <div className="flex items-center justify-between mb-4">
         <h3 className="font-syne font-semibold text-[#0F172A] text-sm">Dados Técnicos</h3>
         <button onClick={() => setShowPicker(v => !v)}
@@ -232,6 +234,7 @@ function DadosTecnicos({ equipId }: { equipId: string }) {
 }
 
 interface Foto { id: string; url: string; path: string | null; ordem: number }
+const bucketDe = (f: Foto) => fotoPrivada(f.path) ? BUCKET_3D : 'marv-manutencao'
 
 function FotosEquipamento({ equipId, nome, fotoCapa }: { equipId: string; nome: string; fotoCapa: string | null | undefined }) {
   const [fotos, setFotos] = useState<Foto[]>([])
@@ -249,7 +252,15 @@ function FotosEquipamento({ equipId, nome, fotoCapa }: { equipId: string; nome: 
       setErro('Galeria indisponível: rode a migração equipamento_fotos.sql no Supabase.')
       return
     }
-    setFotos((data ?? []) as Foto[])
+    // Foto que veio do 3D fica em pasta privada: o endereço dela é temporário
+    const lista = (data ?? []) as Foto[], privadas = lista.flatMap(f => fotoPrivada(f.path) ? [f.path!] : [])
+    if (privadas.length) {
+      const { data: links } = await createClient().storage.from(BUCKET_3D).createSignedUrls(privadas, 6 * 3600)
+      const url = new Map((links ?? []).map(l => [l.path, l.signedUrl]))
+      for (const f of lista) if (fotoPrivada(f.path)) f.url = url.get(f.path) ?? ''
+      if (lista.some(f => !f.url)) setErro('Algumas fotos não abriram. Recarregue a página.')
+    }
+    setFotos(lista.filter(f => f.url))
   }
 
   useEffect(() => { load() }, [equipId])
@@ -265,9 +276,9 @@ function FotosEquipamento({ equipId, nome, fotoCapa }: { equipId: string; nome: 
     return () => window.removeEventListener('keydown', onKey)
   }, [lightbox, fotos.length])
 
-  // A primeira foto da galeria é a capa (equipamentos.foto_url), usada na ficha pública
+  // A primeira foto da galeria é a capa (equipamentos.foto_url), usada na ficha pública. Foto privada nunca vai para lá
   async function sincronizarCapa(lista: Foto[]) {
-    const { error } = await createClient().from('equipamentos').update({ foto_url: lista[0]?.url ?? null }).eq('id', equipId)
+    const { error } = await createClient().from('equipamentos').update({ foto_url: lista.find(f => !fotoPrivada(f.path))?.url ?? null }).eq('id', equipId)
     if (error) setErro(mensagemErro(error, 'Erro ao atualizar a capa da ficha pública'))
   }
 
@@ -309,7 +320,7 @@ function FotosEquipamento({ equipId, nome, fotoCapa }: { equipId: string; nome: 
     const sb = createClient()
     const { error } = await sb.from('equipamento_fotos').delete().eq('id', foto.id)
     if (error) { setErro(mensagemErro(error, 'Erro ao excluir foto')); return }
-    if (foto.path) await sb.storage.from('marv-manutencao').remove([foto.path])
+    if (foto.path) await sb.storage.from(bucketDe(foto)).remove([foto.path])
     const lista = fotos.filter(f => f.id !== foto.id)
     setFotos(lista)
     setSel(s => Math.min(s, Math.max(lista.length - 1, 0)))
@@ -336,7 +347,7 @@ function FotosEquipamento({ equipId, nome, fotoCapa }: { equipId: string; nome: 
       <div className="relative min-h-[220px] flex-1">
         {atual ? (
           <button onClick={() => setLightbox(sel)} className="absolute inset-0 cursor-zoom-in">
-            <Image src={atual.url} alt={nome} fill sizes="(max-width: 768px) 100vw, 33vw" className="object-cover" />
+            <Image src={atual.url} alt={nome} unoptimized={fotoPrivada(atual.path)} fill sizes="(max-width: 768px) 100vw, 33vw" className="object-cover" />
           </button>
         ) : (
           <div className="absolute inset-0 bg-[#F1F5F9] flex items-center justify-center">
@@ -362,7 +373,7 @@ function FotosEquipamento({ equipId, nome, fotoCapa }: { equipId: string; nome: 
           {fotos.map((f, i) => (
             <button key={f.id} onClick={() => setSel(i)}
               className={`relative w-12 h-12 shrink-0 rounded-lg overflow-hidden border-2 transition-colors ${i === sel ? 'border-[#4F7CFF]' : 'border-transparent hover:border-[#CBD5E1]'}`}>
-              <Image src={f.url} alt="" fill sizes="48px" className="object-cover" />
+              <Image src={f.url} alt="" unoptimized={fotoPrivada(f.path)} fill sizes="48px" className="object-cover" />
               {i === 0 && <Star size={10} className="absolute top-0.5 left-0.5 text-yellow-300 fill-yellow-300 drop-shadow" />}
             </button>
           ))}
@@ -394,7 +405,7 @@ function FotosEquipamento({ equipId, nome, fotoCapa }: { equipId: string; nome: 
             </div>
           </div>
           <div className="relative flex-1 m-4 mt-0">
-            <Image src={fotos[lightbox].url} alt={nome} fill sizes="100vw" className="object-contain" />
+            <Image src={fotos[lightbox].url} alt={nome} unoptimized={fotoPrivada(fotos[lightbox].path)} fill sizes="100vw" className="object-contain" />
           </div>
           {fotos.length > 1 && (
             <>
@@ -419,7 +430,9 @@ function FotosEquipamento({ equipId, nome, fotoCapa }: { equipId: string; nome: 
 export default function EquipamentoPage() {
   const { id: contratoId, equipId } = useParams<{ id: string; equipId: string }>()
   const router = useRouter()
-  const [equip, setEquip] = useState<Equipamento | null>(null)
+  const [equip, setEquip] = useState<EquipamentoComGrupo | null>(null)
+  const [grupos, setGrupos] = useState<Grupo[]>([])
+  const [editando, setEditando] = useState(false)
   const [loading, setLoading] = useState(true)
   const [uploadingManual, setUploadingManual] = useState(false)
   const [erroManual, setErroManual] = useState('')
@@ -427,8 +440,12 @@ export default function EquipamentoPage() {
 
   async function load() {
     const sb = createClient()
-    const { data: e } = await sb.from('equipamentos').select('*').eq('id', equipId).single()
-    setEquip(e as Equipamento)
+    const [{ data: e }, { data: g }] = await Promise.all([
+      sb.from('equipamentos').select('*').eq('id', equipId).single(),
+      sb.from('grupos_equipamentos').select('*').eq('contrato_id', contratoId).order('ordem').order('created_at'),
+    ])
+    setEquip(e as EquipamentoComGrupo)
+    setGrupos((g ?? []) as Grupo[])
     setLoading(false)
   }
 
@@ -456,6 +473,11 @@ export default function EquipamentoPage() {
   if (loading) return <div className="flex items-center justify-center min-h-screen"><div className="w-6 h-6 border-2 border-[#4F7CFF] border-t-transparent rounded-full animate-spin" /></div>
   if (!equip) return <div className="p-8 text-center text-[#94A3B8]">Equipamento não encontrado.</div>
 
+  const cadastro: [string, string | null | undefined][] = [
+    ['Marca', equip.marca], ['Modelo', equip.modelo], ['Nº de série', equip.numero_serie], ['Capacidade', fmtCapacidade(equip)],
+    ['Localização', equip.localizacao], ['Grupo', grupos.find(g => g.id === equip.grupo_id)?.nome], ['Data de instalação', equip.data_instalacao ? formatarData(equip.data_instalacao) : null],
+  ]
+
   return (
     <div className="flex flex-col min-h-screen bg-[#F8FAFC]">
       <div className="bg-white border-b border-[#E2E8F0] px-4 md:px-6 py-4">
@@ -479,7 +501,7 @@ export default function EquipamentoPage() {
           <FotosEquipamento equipId={equipId} nome={equip.nome} fotoCapa={equip.foto_url} />
 
           {/* Manual de instruções */}
-          <div className="card flex flex-col justify-between">
+          <div className="card md:col-span-2 flex flex-col justify-between">
             <div>
               <h3 className="font-syne font-semibold text-[#0F172A] text-sm mb-3">Manual de Instruções</h3>
               {equip.manual_url ? (
@@ -497,6 +519,30 @@ export default function EquipamentoPage() {
               <input type="file" className="hidden" accept="application/pdf,.pdf" disabled={uploadingManual}
                 onChange={e => { const f = e.target.files?.[0]; if (f) uploadManual(f) }} />
             </label>
+          </div>
+
+          {/* Dados do cadastro */}
+          <div className="card md:col-span-3">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-syne font-semibold text-[#0F172A] text-sm">Dados do equipamento</h3>
+              {!editando && <button onClick={() => setEditando(true)}
+                className="flex items-center gap-1 text-xs text-[#4F7CFF] hover:text-[#3D68F0] font-medium min-h-9 px-2 rounded-lg hover:bg-[#EEF2FF] transition-colors">
+                <Pencil size={12} /> Editar
+              </button>}
+            </div>
+            {editando ? (
+              <FormEquipamento contratoId={contratoId} grupos={grupos} equipamento={equip}
+                onSaved={() => { setEditando(false); load() }} onCancel={() => setEditando(false)} />
+            ) : (
+              <dl className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-3">
+                {cadastro.map(([rotulo, valor]) => (
+                  <div key={rotulo} className="min-w-0">
+                    <dt className="text-xs text-[#64748B] mb-0.5">{rotulo}</dt>
+                    <dd className={`text-sm break-words ${valor ? 'font-medium text-[#0F172A]' : 'text-[#94A3B8]'}`}>{valor || 'Não informado'}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </div>
 
           {/* Dados técnicos dinâmicos */}

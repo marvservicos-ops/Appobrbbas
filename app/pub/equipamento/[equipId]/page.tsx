@@ -23,6 +23,8 @@ export default async function PubEquipamentoPage({ params }: { params: { equipId
   ])
 
   if (!equip) notFound()
+  // Nº de série não aparece na ficha pública, nem o da unidade externa
+  const tecnicos = ((dados ?? []) as any[]).filter(d => d.campo?.nome !== 'Série da unidade externa')
 
   const empresa = (equip as any).contrato?.empresa
   const nomeEmpresa = empresa?.apelido ?? empresa?.razao_social ?? ''
@@ -66,11 +68,11 @@ export default async function PubEquipamentoPage({ params }: { params: { equipId
         )}
 
         {/* Dados técnicos */}
-        {dados && dados.length > 0 && (
+        {tecnicos.length > 0 && (
           <div style={{ background: '#fff', borderRadius: 16, padding: '16px 20px', boxShadow: '0 1px 4px #0001' }}>
             <p style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 700, color: '#0F172A' }}>Dados Técnicos</p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 16px' }}>
-              {(dados as any[]).map((d: any) => (
+              {tecnicos.map((d: any) => (
                 <div key={d.id}>
                   <p style={{ margin: 0, fontSize: 11, color: '#94A3B8' }}>
                     {d.campo?.nome}{d.campo?.unidade ? ` (${d.campo.unidade})` : ''}

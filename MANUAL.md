@@ -272,6 +272,9 @@ Acompanha uma central de água gelada operada manualmente: os técnicos lançam 
 - É conta por dados de placa, sem IA: não calcula vazão nem pressão das secundárias. As contas ficam em `lib/operacao/simulacao.ts`.
 
 ### Ficha do equipamento (`/manutencoes/[id]/equipamentos/[equipId]`)
+
+- **Dados do equipamento**: marca, modelo, nº de série, capacidade, localização, grupo e data de instalação, com botão **Editar**.
+- Ao carregar um arquivo de área em 3D (Controle do mês), as fotos e os dados da plaqueta entram na ficha. Valor já preenchido não muda. As fotos vindas do 3D só abrem com login e não aparecem na ficha pública do QR.
 - Botão para gerar **QR Code** que aponta para a ficha pública (`/pub/equipamento/[equipId]`) e link para a etiqueta imprimível (`/pub/etiqueta/[equipId]`).
 - Campos técnicos dinâmicos (criados livremente pelo usuário e reaproveitados entre equipamentos).
 - A manutenção feita em cada mês é marcada na aba Controle do mês do contrato, não na ficha.
