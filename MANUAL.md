@@ -234,6 +234,16 @@ Cards de contratos com empresa, número, valor mensal, data de início, status. 
 - **Equipamentos**: organizados em grupos (ex. "1º andar"). CRUD de equipamentos (tipo Split/Cassete/VRF/Janela/Piso-teto/Chiller/Fan Coil/Condensadora/Outro, marca, modelo, capacidade BTU, nº série, localização, data de instalação).
 - **Estoque**: mini-estoque local do cliente, reaproveitando o catálogo de produtos do Estoque central. "+ Adicionar produto" escolhe quais produtos esse contrato rastreia (com quantidade mínima); "+ Nova movimentação" lança entrada/saída direto no local (consumo dos funcionários em campo, ou compra emergencial). Produtos abaixo da quantidade mínima ficam com badge "Crítico" (ou "Negativo" se abaixo de zero), com contador na aba e banner de aviso. Quando uma saída de material de Limpeza no estoque central escolhe "Manutenção" como destino, o item entra automaticamente nesse estoque local do contrato (repondo o que foi levado).
 
+### Controle do mês (`/manutencoes/[id]?tab=mensal`)
+Controle **interno** de quais máquinas já tiveram a manutenção mensal feita e quais faltam. Não gera documento e não aparece para o cliente (nem na ficha pública do QR Code); o relatório fotográfico continua no Diário de Obra.
+
+- **Marcar**: toque na máquina no 3D ou na lista e use "Marcar como feita". Fica registrado quem marcou e quando. "Desfazer" volta para falta, e a observação interna pode ser editada depois.
+- **Virada do mês**: o controle começa vazio no dia 1º, sozinho. Os meses anteriores ficam guardados; as setas ao lado do mês mostram cada um, e dá para marcar neles uma máquina esquecida.
+- **Áreas**: são os grupos da aba Equipamentos. Com 3D, a máquina fica verde (feita), laranja (falta) ou cinza (fora do controle). Sem 3D, funciona pela lista.
+- **Fora do controle**: máquina que não entra na manutenção mensal não conta no total. Usa-se "Tirar do controle do mês" e "Incluir".
+- **Carregar área em 3D** (administrador): arquivo `.area.json` preparado fora do app. Cria a área e as máquinas, ou liga ao 3D as que já existem no contrato (pelo nº de série ou pelo nome), preenchendo só o que estava em branco. Carregar de novo troca o desenho sem duplicar nem mexer nos dados editados.
+- Requer `2026_12_30_manutencao_mensal.sql`. O desenho fica no bucket privado `operacao`.
+
 ### Operação da planta (`/manutencoes/[id]?tab=operacao`)
 Acompanha uma central de água gelada operada manualmente: os técnicos lançam de hora em hora o que está ligado e as temperaturas, e o escritório vê a última leitura.
 
@@ -264,7 +274,7 @@ Acompanha uma central de água gelada operada manualmente: os técnicos lançam 
 ### Ficha do equipamento (`/manutencoes/[id]/equipamentos/[equipId]`)
 - Botão para gerar **QR Code** que aponta para a ficha pública (`/pub/equipamento/[equipId]`) e link para a etiqueta imprimível (`/pub/etiqueta/[equipId]`).
 - Campos técnicos dinâmicos (criados livremente pelo usuário e reaproveitados entre equipamentos).
-- Histórico de manutenções por competência: preventiva realizada (checkbox), corretiva com descrição e custo adicional.
+- A manutenção feita em cada mês é marcada na aba Controle do mês do contrato, não na ficha.
 
 ## 8.5. ESG
 
@@ -354,7 +364,7 @@ Acessíveis sem login (liberadas no middleware):
 - **Ferramentas**: `ferramentas` (`eh_mala`, `mala_id`, `responsavel_atual_id`, `codigo_interno`), `ferramenta_emprestimos`, `ferramenta_emprestimo_itens`, `ferramenta_defeitos`, `ferramenta_dados` (campos técnicos livres, referencia `campos_tecnicos` — mesma tabela usada pelos equipamentos de Manutenções).
 - **Documentos**: `doc_pastas`, `documentos`.
 - **RDO**: `rdos`, `rdo_clima`, `rdo_mao_obra`, `rdo_equipamentos`, `rdo_atividades`, `rdo_ocorrencias`, `rdo_comentarios`, `rdo_fotos`, `rdo_assinaturas`, `rdo_modelos`.
-- **Manutenções**: `contratos_manutencao`, `manutencao_aditivos`, `manutencao_nfs`, `manutencao_funcionarios`, `equipamentos`, `grupos_equipamentos`, `campos_tecnicos`, `equipamento_dados`, `manutencao_historico`, `manutencao_estoque_produtos`, `manutencao_estoque_registros` (mini-estoque local por contrato; `estoque_registros` ganhou `manutencao_id`).
+- **Manutenções**: `contratos_manutencao`, `manutencao_aditivos`, `manutencao_nfs`, `manutencao_funcionarios`, `equipamentos`, `grupos_equipamentos`, `campos_tecnicos`, `equipamento_dados`, `manutencao_historico`, `manutencao_mensal` (controle interno do mês: uma linha por máquina feita na competência), `manutencao_estoque_produtos`, `manutencao_estoque_registros` (mini-estoque local por contrato; `estoque_registros` ganhou `manutencao_id`).
 - **Operação da planta**: `operacao_plantas`, `operacao_equipamentos`, `operacao_rondas`, `operacao_diagnosticos`, `operacao_diagnostico_mensagens` (estas duas só gravadas pela rota de API); `operacao_tecnicos`, `operacao_links` e `operacao_sessoes` só são lidas pelas rotas de API. O 3D fica no bucket privado `operacao`.
 - **Funcionários**: `funcionarios`, `funcionario_alocacoes`, `veiculos`.
 - **Obras/Clientes**: `obras`, `clientes`, `empresas`, `cronograma_etapas`, `obra_materiais` (ganhou `oc_id`), `obra_notas_material` (ganhou `oc_id`).

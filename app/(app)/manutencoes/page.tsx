@@ -31,11 +31,12 @@ async function contarDependencias(contratoId: string): Promise<string[]> {
   const equipIds = (eq.data ?? []).map((e: { id: string }) => e.id)
   let hist = 0, fotos = 0
   if (equipIds.length) {
-    const [h, f] = await Promise.all([
+    const [h, m, f] = await Promise.all([
       sb.from('manutencao_historico').select('id', { count: 'exact', head: true }).in('equipamento_id', equipIds),
+      sb.from('manutencao_mensal').select('id', { count: 'exact', head: true }).in('equipamento_id', equipIds),
       sb.from('equipamento_fotos').select('id', { count: 'exact', head: true }).in('equipamento_id', equipIds),
     ])
-    hist = h.count ?? 0
+    hist = (h.count ?? 0) + (m.error ? 0 : m.count ?? 0)
     fotos = f.error ? 0 : f.count ?? 0
   }
   const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`

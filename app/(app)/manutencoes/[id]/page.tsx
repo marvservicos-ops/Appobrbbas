@@ -13,12 +13,13 @@ import { hojeLocal, formatarData } from '@/lib/datas'
 import { ajustarSaldo } from '@/lib/estoque/saldo'
 import ModalContrato from '../ModalContrato'
 import AbaRelatorios from './AbaRelatorios'
+import ControleMensal from '@/components/manutencao/ControleMensal'
 import AbaOperacao from '@/components/operacao/AbaOperacao'
 import ObraDespesas from '@/components/ObraDespesas'
 import GastosCartaoManutencao from '@/components/GastosCartaoManutencao'
 
-type Tab = 'relatorios' | 'operacao' | 'financeiro' | 'despesas' | 'equipe' | 'equipamentos' | 'estoque'
-const TABS: Tab[] = ['relatorios', 'operacao', 'financeiro', 'despesas', 'equipe', 'equipamentos', 'estoque']
+type Tab = 'relatorios' | 'mensal' | 'operacao' | 'financeiro' | 'despesas' | 'equipe' | 'equipamentos' | 'estoque'
+const TABS: Tab[] = ['relatorios', 'mensal', 'operacao', 'financeiro', 'despesas', 'equipe', 'equipamentos', 'estoque']
 
 function fmt(v: number) { return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) }
 function fmtDate(d?: string | null) { return formatarData(d) || '—' }
@@ -445,7 +446,7 @@ function AbaEquipe({ contratoId }: { contratoId: string }) {
 }
 
 // ── Aba Equipamentos ──────────────────────────────────
-interface Grupo { id: string; nome: string; ordem: number }
+interface Grupo { id: string; nome: string; ordem: number; desenho_path?: string | null }
 interface EquipamentoComGrupo extends Equipamento { grupo_id: string | null }
 
 const TIPO_COLOR: Record<string, string> = {
@@ -614,12 +615,13 @@ function GrupoSection({ grupo, equipamentos, contratoId, grupos, onReload, colla
 
   async function excluirGrupo() {
     if (!grupo) return
-    if (!confirm(`Excluir o grupo "${grupo.nome}"? Os ${equipamentos.length} equipamento(s) dele ficarão sem grupo.`)) return
+    if (!confirm(`Excluir o grupo "${grupo.nome}"? Os ${equipamentos.length} equipamento(s) dele ficarão sem grupo.${grupo.desenho_path ? ' O desenho 3D desta área também é apagado.' : ''}`)) return
     const sb = createClient()
     const { error: errMover } = await sb.from('equipamentos').update({ grupo_id: null }).eq('grupo_id', grupo.id)
     if (errMover) { alert(mensagemErro(errMover, 'Erro ao tirar os equipamentos do grupo')); return }
     const { error } = await sb.from('grupos_equipamentos').delete().eq('id', grupo.id)
     if (error) { alert(mensagemErro(error, 'Erro ao excluir grupo')); onReload(); return }
+    if (grupo.desenho_path) await sb.storage.from('operacao').remove([grupo.desenho_path])
     onReload()
   }
 
@@ -1243,6 +1245,7 @@ export default function ManutencaoDetalhe() {
 
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
     { key: 'relatorios', label: 'Relatórios', icon: <FileText size={15} /> },
+    { key: 'mensal', label: 'Controle do mês', icon: <CheckCircle2 size={15} /> },
     { key: 'operacao', label: 'Operação', icon: <Activity size={15} /> },
     ...(veReceita ? [{ key: 'financeiro' as Tab, label: 'Financeiro', icon: <DollarSign size={15} /> }] : []),
     { key: 'despesas', label: 'Despesas', icon: <Receipt size={15} /> },
@@ -1313,6 +1316,7 @@ export default function ManutencaoDetalhe() {
           <AbaRelatorios contratoId={id} dataInicio={contrato.data_inicio}
             contratoNome={(contrato.empresa as any)?.apelido ?? (contrato.empresa as any)?.razao_social ?? 'Contrato'} />
         )}
+        {tab === 'mensal' && <ControleMensal contratoId={id} />}
         {tab === 'operacao' && <AbaOperacao contratoId={id} />}
         {tab === 'financeiro' && veReceita && <AbaFinanceiro contratoId={id} valorMensal={contrato.valor_mensal} />}
         {tab === 'despesas' && <><ObraDespesas contratoId={id} /><GastosCartaoManutencao contratoId={id} /></>}
