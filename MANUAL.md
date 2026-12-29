@@ -287,6 +287,7 @@ Botão no topo da página ESG (`ModalImportarEsgIA`): envia uma foto ou PDF de n
 - **`/relatorios`**: três abas somente-leitura — Obras (tabela geral), Estoque Crítico, Registros Recentes de estoque. Botão de impressão.
 - **`/administrativo`** (admin): custos administrativos não vinculados a obra, por categoria (ícone/cor customizáveis), com recorrência mensal/anual/única. KPIs de total mensal recorrente, projeção anual, avulsos do mês.
 - **`/configuracoes`**: hub com Meu Perfil, Dados da Empresa, Tributação Simples Nacional (alíquota efetiva, usada no Centro de Custos), Adicionais de Mão de Obra (% customizáveis), Frota de Veículos (usados no Quadro de Alocação), Segurança (troca de senha, logout), Modelos de Email (usados no botão "Enviar Email" da obra), e informações sobre uso de leitor de código de barras.
+- **`/treinamentos`** (menu Treinamentos): vídeos que ensinam a usar o app, agrupados por assunto. Todo usuário logado assiste; só o admin publica, edita (inclusive troca o arquivo) e exclui. A duração e a capa são tiradas do próprio vídeo no envio. Requer a migração `2026_12_29_treinamentos.sql`.
 - **`/perfil`**: resumo do usuário logado (nome, e-mail, cargo, nível de acesso).
 
 ## 10. Admin e permissões
@@ -359,6 +360,7 @@ Acessíveis sem login (liberadas no middleware):
 - **Obras/Clientes**: `obras`, `clientes`, `empresas`, `cronograma_etapas`, `obra_materiais` (ganhou `oc_id`), `obra_notas_material` (ganhou `oc_id`).
 - **Contas a pagar**: `fornecedores`, `notas_compra`, `contas_pagar`.
 - **Administrativo**: `categorias_administrativas`, `custos_administrativos`, `configuracoes_empresa`, `email_templates`.
+- **Treinamentos**: `treinamento_videos`; vídeos e capas no bucket privado `treinamentos`.
 - **ESG**: `esg_combustivel` (liga a `veiculos`), `esg_investimentos`, `esg_destinacao_materiais`, `esg_reciclagem_gas` (liga opcionalmente a `contratos_manutencao`).
 
 > Algumas tabelas acima (`obras`, `rdo_modelos`, `campos_tecnicos`, `equipamento_dados`, `grupos_equipamentos`, `obra_materiais`, `obra_notas_material` etc.) não têm migração rastreada no repositório — foram criadas via Supabase Studio ou migrations não versionadas. As tabelas novas descritas neste manual (`ferramentas*`, `obra_ocs`, `obra_acessos_cliente`, `obra_portal_sessoes`, e as colunas `oc_id` adicionadas) **estão** rastreadas em `supabase/migrations/*.sql`. Para o schema definitivo e completo, rode `list_tables`/`generate_typescript_types` direto no projeto Supabase.

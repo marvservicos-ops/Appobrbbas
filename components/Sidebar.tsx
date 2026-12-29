@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Wrench, Settings, Package, Menu, X, ShieldCheck, DollarSign, LayoutDashboard, Thermometer, Leaf, CalendarDays, HardHat, Building2, Receipt, ShieldPlus, Ellipsis, Truck, CalendarCheck, FileSignature, CreditCard, KeyRound, ReceiptText, FolderCheck, FileText } from 'lucide-react'
+import { CirclePlay, Wrench, Settings, Package, Menu, X, ShieldCheck, DollarSign, LayoutDashboard, Thermometer, Leaf, CalendarDays, HardHat, Building2, Receipt, ShieldPlus, Ellipsis, Truck, CalendarCheck, FileSignature, CreditCard, KeyRound, ReceiptText, FolderCheck, FileText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAccess } from '@/lib/useAccess'
 
@@ -57,6 +57,7 @@ const secoesBase: { titulo: string; itens: NavItem[] }[] = [
 const barraCelular = ['/dashboard', '/obras', '/funcionarios/alocacao', '/estoque']
 
 const contaItens: NavItem[] = [
+  { href: '/treinamentos', label: 'Treinamentos', icon: CirclePlay },
   { href: '/configuracoes', label: 'Config', icon: Settings },
 ]
 
