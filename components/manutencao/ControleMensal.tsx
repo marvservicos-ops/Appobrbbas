@@ -41,6 +41,7 @@ export default function ControleMensal({ contratoId }: { contratoId: string }) {
   const [ocupado, setOcupado] = useState<string | null>(null)
   const [obs, setObs] = useState('')
   const [erro, setErro] = useState('')
+  const [erroCarga, setErroCarga] = useState('') // separado: a atualização de 30 s limpa o outro
   const [aviso, setAviso] = useState('')
   const [semMigracao, setSemMigracao] = useState(false)
   const pedido = useRef(0), arquivo = useRef<HTMLInputElement>(null), ficha = useRef<HTMLElement>(null)
@@ -106,12 +107,12 @@ export default function ControleMensal({ contratoId }: { contratoId: string }) {
   const mudarControle = (m: Maquina) => grava(m, () => sb.from('equipamentos').update({ controle_mensal: !m.controle_mensal }).eq('id', m.id), 'Não foi possível alterar')
 
   async function importar(f: File) {
-    setOcupado('arquivo'); setErro(''); setAviso('')
+    setOcupado('arquivo'); setErroCarga(''); setAviso('')
     try {
       const r = await carregarArea(sb, contratoId, lerArquivoArea(await f.text()))
       await carregar(); setAreaId(r.grupoId); setSel(null)
       setAviso(r.novas || r.ligadas ? `3D carregado. Máquinas novas: ${r.novas}. Já estavam no cadastro: ${r.ligadas}.` : '3D atualizado. O cadastro das máquinas não mudou.')
-    } catch (e) { setErro(e instanceof Error && !('code' in e) && !('statusCode' in e) ? e.message : mensagemErro(e as Error, 'Não foi possível carregar o 3D')) }
+    } catch (e) { setErroCarga(e instanceof Error ? e.message : 'Não foi possível carregar o 3D.'); await carregar() }
     setOcupado(null)
   }
 
@@ -146,6 +147,7 @@ export default function ControleMensal({ contratoId }: { contratoId: string }) {
       </div>
       {mes < hoje && <p className="text-sm text-[#92400E] bg-[#FEF3C7] rounded-lg px-3 py-2">Você está vendo um mês que já fechou. O que marcar aqui entra em {nomeCompetencia(mes, 'longo')}.</p>}
       {erro && <p role="alert" className="text-sm text-[#B91C1C]">{erro}</p>}
+      {erroCarga && <p role="alert" className="text-sm text-[#B91C1C] break-words">{erroCarga}</p>}
       {aviso && <p role="status" className="text-sm text-[#166534]">{aviso}</p>}
 
       {!opcoes.length ? <div className="card"><p className="text-sm text-[#475569]">Nenhuma máquina neste contrato. Cadastre na aba Equipamentos{isAdmin ? ' ou carregue uma área em 3D' : ''}.</p></div>
