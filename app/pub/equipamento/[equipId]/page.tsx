@@ -2,6 +2,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { notFound } from 'next/navigation'
 import Image from 'next/image'
 import { FileText } from 'lucide-react'
+import { corTipo } from '@/components/manutencao/tiposEquipamento'
 
 function competenciaLabel(c: string) {
   const [ano, mes] = c.split('-')
@@ -26,11 +27,7 @@ export default async function PubEquipamentoPage({ params }: { params: { equipId
   const empresa = (equip as any).contrato?.empresa
   const nomeEmpresa = empresa?.apelido ?? empresa?.razao_social ?? ''
 
-  const tipoColor: Record<string, string> = {
-    Split: '#4F7CFF', Cassete: '#059669', VRF: '#D97706',
-    Janela: '#DB2777', 'Piso-teto': '#4338CA',
-  }
-  const cor = tipoColor[(equip as any).tipo] ?? '#64748B'
+  const cor = corTipo((equip as any).tipo).hex
 
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif', background: '#F8FAFC', minHeight: '100vh', padding: '0 0 40px' }}>

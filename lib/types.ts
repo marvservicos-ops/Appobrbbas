@@ -327,7 +327,7 @@ export interface RDOAssinatura { id: string; rdo_id: string; tipo: string; nome?
 // ──────────────────────────────────────────────────────
 
 // ── Manutenções ───────────────────────────────────────
-export type TipoEquipamentoAC = 'Split' | 'Cassete' | 'VRF' | 'Janela' | 'Piso-teto' | 'Outro' | string
+export type TipoEquipamentoAC = string // sugestões em components/manutencao/tiposEquipamento.ts
 
 export interface ContratoManutencao {
   id: string

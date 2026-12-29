@@ -11,6 +11,7 @@ import { sanitizarNomeArquivo } from '@/lib/utils/nomeArquivo'
 import { Equipamento } from '@/lib/types'
 import { mensagemErro } from '@/lib/erros'
 import { urlPublica, qrImagemUrl } from '@/app/pub/qr'
+import { corTipo } from '@/components/manutencao/tiposEquipamento'
 
 
 function QrModal({ equipId }: { equipId: string }) {
@@ -455,14 +456,6 @@ export default function EquipamentoPage() {
   if (loading) return <div className="flex items-center justify-center min-h-screen"><div className="w-6 h-6 border-2 border-[#4F7CFF] border-t-transparent rounded-full animate-spin" /></div>
   if (!equip) return <div className="p-8 text-center text-[#94A3B8]">Equipamento não encontrado.</div>
 
-  const tipoColor: Record<string, string> = {
-    Split: 'bg-[#EEF2FF] text-[#4F7CFF]',
-    Cassete: 'bg-[#D1FAE5] text-[#059669]',
-    VRF: 'bg-[#FEF3C7] text-[#D97706]',
-    Janela: 'bg-[#FCE7F3] text-[#DB2777]',
-    'Piso-teto': 'bg-[#E0E7FF] text-[#4338CA]',
-  }
-
   return (
     <div className="flex flex-col min-h-screen bg-[#F8FAFC]">
       <div className="bg-white border-b border-[#E2E8F0] px-4 md:px-6 py-4">
@@ -471,7 +464,7 @@ export default function EquipamentoPage() {
             <ArrowLeft size={15} /> Equipamentos
           </button>
           <div className="flex items-center gap-2">
-            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${tipoColor[equip.tipo] ?? 'bg-[#F1F5F9] text-[#64748B]'}`}>{equip.tipo}</span>
+            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${corTipo(equip.tipo).classe}`}>{equip.tipo}</span>
             <h1 className="font-syne font-bold text-xl text-[#0F172A]">{equip.nome}</h1>
           </div>
         </div>

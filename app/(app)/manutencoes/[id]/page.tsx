@@ -14,6 +14,8 @@ import { ajustarSaldo } from '@/lib/estoque/saldo'
 import ModalContrato from '../ModalContrato'
 import AbaRelatorios from './AbaRelatorios'
 import ControleMensal from '@/components/manutencao/ControleMensal'
+import { TIPOS_EQUIP, corTipo } from '@/components/manutencao/tiposEquipamento'
+import { ehSite } from '@/lib/manutencao/areas'
 import AbaOperacao from '@/components/operacao/AbaOperacao'
 import ObraDespesas from '@/components/ObraDespesas'
 import GastosCartaoManutencao from '@/components/GastosCartaoManutencao'
@@ -449,16 +451,6 @@ function AbaEquipe({ contratoId }: { contratoId: string }) {
 interface Grupo { id: string; nome: string; ordem: number; desenho_path?: string | null }
 interface EquipamentoComGrupo extends Equipamento { grupo_id: string | null }
 
-const TIPO_COLOR: Record<string, string> = {
-  Split: 'bg-[#EEF2FF] text-[#4F7CFF]',
-  Cassete: 'bg-[#D1FAE5] text-[#059669]',
-  VRF: 'bg-[#FEF3C7] text-[#D97706]',
-  Janela: 'bg-[#FCE7F3] text-[#DB2777]',
-  'Piso-teto': 'bg-[#E0E7FF] text-[#4338CA]',
-  Outro: 'bg-[#F1F5F9] text-[#64748B]',
-}
-
-const TIPOS_EQUIP = ['Split', 'Cassete', 'VRF', 'Janela', 'Piso-teto', 'Chiller', 'Fan Coil', 'Condensadora', 'Outro']
 const UNIDADES_CAPACIDADE = ['BTU', 'BTU/h', 'TR', 'CV', 'HP', 'kW', 'kcal/h', 'm³/h', 'L/s']
 
 function fmtCapacidade(eq: Equipamento) {
@@ -626,6 +618,7 @@ function GrupoSection({ grupo, equipamentos, contratoId, grupos, onReload, colla
   }
 
   const isUngrouped = grupo === null
+  const soDesenho = ehSite(grupo?.desenho_path) && !equipamentos.length // guarda o 3D do site; as máquinas ficam no grupo do prédio
 
   return (
     <div className="border border-[#E2E8F0] rounded-2xl overflow-hidden">
@@ -659,7 +652,7 @@ function GrupoSection({ grupo, equipamentos, contratoId, grupos, onReload, colla
           </span>
         )}
 
-        <span className="text-xs text-[#94A3B8] shrink-0">{equipamentos.length} máq.</span>
+        <span className="text-xs text-[#94A3B8] shrink-0">{soDesenho ? 'Desenho 3D' : `${equipamentos.length} máq.`}</span>
 
         {/* Ações do grupo */}
         {!isUngrouped && (
@@ -701,23 +694,24 @@ function GrupoSection({ grupo, equipamentos, contratoId, grupos, onReload, colla
 
           {equipamentos.length === 0 && !showForm ? (
             <div className="py-8 text-center">
-              <p className="text-sm text-[#94A3B8]">Nenhuma máquina neste grupo</p>
+              <p className="text-sm text-[#64748B] px-4">{soDesenho ? 'Este grupo guarda o desenho 3D do site. Cada máquina fica no grupo do prédio dela.' : 'Nenhuma máquina neste grupo'}</p>
             </div>
           ) : (
             <div className="divide-y divide-[#F1F5F9]">
               {equipamentos.map(eq => (
                 <div key={eq.id}>
-                  <div className="flex items-center gap-3 px-4 py-3 hover:bg-[#F8FAFC] group transition-colors">
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${TIPO_COLOR[eq.tipo] ?? TIPO_COLOR['Outro']}`}>
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-[#F8FAFC] group transition-colors">
+                    <span className={`mr-auto sm:mr-0 text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${corTipo(eq.tipo).classe}`}>
                       {eq.tipo}
                     </span>
-                    <Link href={`/manutencoes/${contratoId}/equipamentos/${eq.id}`} className="flex-1 min-w-0">
+                    <Link href={`/manutencoes/${contratoId}/equipamentos/${eq.id}`} className="order-first basis-full sm:order-none sm:basis-0 sm:flex-1 min-w-0">
                       <p className="text-sm font-medium text-[#0F172A] hover:text-[#4F7CFF] transition-colors truncate">{eq.nome}</p>
                       <p className="text-xs text-[#94A3B8] truncate">
                         {[eq.marca, eq.modelo, fmtCapacidade(eq)].filter(Boolean).join(' · ')}
                       </p>
                     </Link>
 
+                    <div className="flex items-center gap-3 sm:contents">
                     {/* Mover de grupo */}
                     <select
                       aria-label="Mover para o grupo" title="Mover para o grupo"
@@ -742,6 +736,7 @@ function GrupoSection({ grupo, equipamentos, contratoId, grupos, onReload, colla
                         className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-red-50 text-[#94A3B8] hover:text-red-400">
                         <Trash2 size={13} />
                       </button>
+                    </div>
                     </div>
                   </div>
                   {editandoEquip?.id === eq.id && (
