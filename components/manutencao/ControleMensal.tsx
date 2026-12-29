@@ -119,7 +119,7 @@ export default function ControleMensal({ contratoId }: { contratoId: string }) {
     try {
       const r = await carregarArea(sb, contratoId, lerArquivoArea(await f.text()))
       await carregar(); setAreaId(r.grupoId); setSel(null)
-      setAviso(r.novas || r.ligadas || r.corrigidas ? `3D carregado. Máquinas novas: ${r.novas}. Já estavam no cadastro: ${r.ligadas}.${r.corrigidas ? ` Categoria ou área corrigida: ${r.corrigidas}.` : ''}` : '3D atualizado. O cadastro das máquinas não mudou.')
+      setAviso(r.novas || r.ligadas || r.atualizadas ? `3D carregado. Máquinas novas: ${r.novas}. Já estavam no cadastro: ${r.ligadas}.${r.atualizadas ? ` Atualizadas: ${r.atualizadas}.` : ''}` : '3D atualizado. O cadastro das máquinas não mudou.')
     } catch (e) { setErroCarga(e instanceof Error ? e.message : 'Não foi possível carregar o 3D.'); await carregar() }
     setOcupado(null)
   }

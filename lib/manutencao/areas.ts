@@ -42,7 +42,7 @@ const igual = (a: string | null | undefined, b: string | null | undefined) => !!
  * Carrega (ou atualiza) uma área. Máquina já cadastrada no contrato é ligada ao 3D pelo nº de série
  * ou pelo nome, sem duplicar, e só recebe o que estava em branco. Se falhar no meio, carregar de novo continua de onde parou.
  */
-export async function carregarArea(sb: SupabaseClient, contratoId: string, a: ArquivoArea): Promise<{ grupoId: string; novas: number; ligadas: number; corrigidas: number }> {
+export async function carregarArea(sb: SupabaseClient, contratoId: string, a: ArquivoArea): Promise<{ grupoId: string; novas: number; ligadas: number; atualizadas: number }> {
   const [gs, es] = await Promise.all([
     sb.from('grupos_equipamentos').select('*').eq('contrato_id', contratoId),
     sb.from('equipamentos').select('*').eq('contrato_id', contratoId),
@@ -66,20 +66,21 @@ export async function carregarArea(sb: SupabaseClient, contratoId: string, a: Ar
   for (const x of a.areas) idDaArea.set(x.chave, (await acharArea(x.chave, x.nome)).id)
   // A unidade não é gravada: o app já lê capacidade sem unidade como BTU, e a coluna depende de outra migração
   const livres = es.data.filter(e => !e.chave_3d), novas: object[] = []
-  let ligadas = 0, corrigidas = 0
+  let ligadas = 0, atualizadas = 0
   for (const m of a.maquinas) {
     const grupoId = idDaArea.get(m.area ?? a.chave) ?? grupo.id
     // No site a chave vale para o contrato todo: máquina que já entrou por outra área não duplica e mantém as marcações
     const jaTem = es.data.find(e => e.chave_3d === m.chave && (site || e.grupo_id === grupoId))
     if (jaTem) {
-      // Só corrige categoria e área que ainda estão como a carga anterior deixou
-      const c: { tipo?: string; grupo_id?: string } = {}
+      // Completa o que está em branco e corrige categoria e área que ainda estão como a carga anterior deixou
+      const c: Record<string, string | number> = {}
+      for (const [coluna, valor] of [['marca', m.marca], ['modelo', m.modelo], ['numero_serie', m.serie], ['localizacao', m.local], ['capacidade_btu', m.capacidade]] as const) if (valor && (jaTem[coluna] == null || jaTem[coluna] === '')) c[coluna] = valor
       if (m.antes.tipo && jaTem.tipo === m.antes.tipo && m.tipo !== m.antes.tipo) c.tipo = m.tipo
       if (m.antes.area && jaTem.grupo_id === idDaArea.get(m.antes.area) && jaTem.grupo_id !== grupoId) c.grupo_id = grupoId
       if (Object.keys(c).length) {
         const r = await sb.from('equipamentos').update(c).eq('id', jaTem.id)
-        if (r.error) throw falha(r.error, `corrigir ${jaTem.nome}`)
-        corrigidas++
+        if (r.error) throw falha(r.error, `atualizar ${jaTem.nome}`)
+        atualizadas++
       }
       continue
     }
@@ -105,5 +106,5 @@ export async function carregarArea(sb: SupabaseClient, contratoId: string, a: Ar
   const r = await sb.from('grupos_equipamentos').update({ desenho_path: path, chave_3d: a.chave }).eq('id', grupo.id)
   if (r.error) { await sb.storage.from(BUCKET).remove([path]); throw falha(r.error, 'guardar o desenho') }
   if (grupo.desenho_path) await sb.storage.from(BUCKET).remove([grupo.desenho_path])
-  return { grupoId: grupo.id, novas: novas.length, ligadas, corrigidas }
+  return { grupoId: grupo.id, novas: novas.length, ligadas, atualizadas }
 }
