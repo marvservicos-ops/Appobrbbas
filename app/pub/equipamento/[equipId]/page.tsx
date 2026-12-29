@@ -36,7 +36,7 @@ export default async function PubEquipamentoPage({ params }: { params: { equipId
       {/* Header */}
       <div style={{ background: '#fff', borderBottom: '1px solid #E2E8F0', padding: '20px 24px' }}>
         <div style={{ maxWidth: 480, margin: '0 auto' }}>
-          <img src="/marv-logo.png" alt="MARV" style={{ height: 22, width: 'auto', display: 'block', marginBottom: 8 }} />
+          <img src="/marv-assinatura-compacta.svg" alt="MARV" style={{ height: 26, width: 'auto', display: 'block', marginBottom: 14 }} />
           <p style={{ fontSize: 11, color: '#94A3B8', margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: 1 }}>
             {nomeEmpresa || 'MARV Gestão'}
           </p>
@@ -45,7 +45,7 @@ export default async function PubEquipamentoPage({ params }: { params: { equipId
               fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999,
               background: cor + '20', color: cor,
             }}>{(equip as any).tipo}</span>
-            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#0F172A' }}>{(equip as any).nome}</h1>
+            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#0A1A2F' }}>{(equip as any).nome}</h1>
           </div>
         </div>
       </div>
@@ -62,7 +62,7 @@ export default async function PubEquipamentoPage({ params }: { params: { equipId
         {/* Manual de instruções */}
         {(equip as any).manual_url && (
           <a href={(equip as any).manual_url} target="_blank" rel="noopener noreferrer"
-            style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#fff', borderRadius: 16, padding: '14px 20px', boxShadow: '0 1px 4px #0001', color: '#4F7CFF', textDecoration: 'none', fontSize: 14, fontWeight: 600 }}>
+            style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#fff', borderRadius: 16, padding: '14px 20px', boxShadow: '0 1px 4px #0001', color: '#2C5A8A', textDecoration: 'none', fontSize: 14, fontWeight: 600 }}>
             <FileText size={16} /> {(equip as any).manual_nome || 'Ver manual de instruções (PDF)'}
           </a>
         )}
@@ -70,14 +70,14 @@ export default async function PubEquipamentoPage({ params }: { params: { equipId
         {/* Dados técnicos */}
         {tecnicos.length > 0 && (
           <div style={{ background: '#fff', borderRadius: 16, padding: '16px 20px', boxShadow: '0 1px 4px #0001' }}>
-            <p style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 700, color: '#0F172A' }}>Dados Técnicos</p>
+            <p style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 700, color: '#0A1A2F' }}>Dados Técnicos</p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 16px' }}>
               {tecnicos.map((d: any) => (
                 <div key={d.id}>
                   <p style={{ margin: 0, fontSize: 11, color: '#94A3B8' }}>
                     {d.campo?.nome}{d.campo?.unidade ? ` (${d.campo.unidade})` : ''}
                   </p>
-                  <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#0F172A' }}>{d.valor || '—'}</p>
+                  <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#0A1A2F' }}>{d.valor || '—'}</p>
                 </div>
               ))}
             </div>
@@ -87,7 +87,7 @@ export default async function PubEquipamentoPage({ params }: { params: { equipId
         {/* Histórico */}
         {historico && historico.length > 0 && (
           <div style={{ background: '#fff', borderRadius: 16, padding: '16px 20px', boxShadow: '0 1px 4px #0001' }}>
-            <p style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 700, color: '#0F172A' }}>Histórico de Manutenções</p>
+            <p style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 700, color: '#0A1A2F' }}>Histórico de Manutenções</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {(historico as any[]).map((h: any) => (
                 <div key={h.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', border: '1px solid #F1F5F9', borderRadius: 10 }}>
@@ -98,7 +98,7 @@ export default async function PubEquipamentoPage({ params }: { params: { equipId
                     {h.corretiva && <span style={{ color: '#EF4444', fontSize: 13 }}>⚠</span>}
                   </div>
                   <div style={{ flex: 1 }}>
-                    <p style={{ margin: '0 0 4px', fontSize: 13, fontWeight: 600, color: '#0F172A' }}>{competenciaLabel(h.competencia)}</p>
+                    <p style={{ margin: '0 0 4px', fontSize: 13, fontWeight: 600, color: '#0A1A2F' }}>{competenciaLabel(h.competencia)}</p>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <span style={{
                         fontSize: 11, fontWeight: 600, padding: '2px 6px', borderRadius: 999,
@@ -121,7 +121,7 @@ export default async function PubEquipamentoPage({ params }: { params: { equipId
           </div>
         )}
 
-        <p style={{ textAlign: 'center', fontSize: 11, color: '#CBD5E1', margin: 0 }}>MARV Gestão · {new Date().getFullYear()}</p>
+        <p style={{ textAlign: 'center', fontSize: 11, color: '#5A6573', margin: 0 }}>MARV — Engenharia de Climatização · {new Date().getFullYear()}</p>
       </div>
     </div>
   )

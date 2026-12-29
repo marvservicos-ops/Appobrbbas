@@ -7,6 +7,13 @@ export function urlPublica(caminho: string, origemFallback: string): string {
 }
 
 // Imagem do QR gerada pelo api.qrserver.com (não há lib de QR instalada no projeto)
-export function qrImagemUrl(conteudo: string, tamanho = 300, margem = 6): string {
-  return `https://api.qrserver.com/v1/create-qr-code/?size=${tamanho}x${tamanho}&margin=${margem}&data=${encodeURIComponent(conteudo)}`
+export function qrImagemUrl(conteudo: string, tamanho = 300, margem = 6, cor = '000000'): string {
+  return `https://api.qrserver.com/v1/create-qr-code/?size=${tamanho}x${tamanho}&margin=${margem}&color=${cor}&data=${encodeURIComponent(conteudo)}`
+}
+
+// Origem de quem abriu a página (no servidor), usada quando NEXT_PUBLIC_SITE_URL não está configurada
+export function origemRequisicao(h: { get(nome: string): string | null }): string {
+  const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'marv-gestao.vercel.app'
+  const proto = h.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')
+  return `${proto}://${host}`
 }

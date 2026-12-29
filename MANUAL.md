@@ -145,7 +145,7 @@ Para ferramentas que ficam permanentemente com um encarregado dentro de uma mala
 - Os valores ficam visíveis também na ficha pública (QR code).
 
 ### QR Code e ficha pública
-- Cada ferramenta tem um botão de QR Code, apontando para `/pub/ferramenta/[id]` (ficha somente leitura) e um link de etiqueta imprimível 80×50mm (`/pub/etiqueta-ferramenta/[id]`).
+- Cada ferramenta tem um botão de QR Code, apontando para `/pub/ferramenta/[id]` (ficha somente leitura) e um link de etiqueta imprimível 90×55mm (`/pub/etiqueta-ferramenta/[id]`).
 - A ficha pública mostra status/custódia (inclusive "faz parte da mala X, com Y"), histórico de defeitos, e um botão **"Entrar para gerenciar"** que leva ao `/login` — nenhuma ação de escrita acontece na página pública.
 
 ### Na ficha do funcionário
@@ -339,9 +339,9 @@ Página externa (`/portal/[token]`) onde o cliente acompanha as OCs e medições
 Acessíveis sem login (liberadas no middleware):
 
 - **`/pub/equipamento/[equipId]`**: ficha técnica pública de um equipamento de manutenção — foto, dados técnicos, histórico de manutenção (12 meses). Acessada via QR code.
-- **`/pub/etiqueta/[equipId]`**: etiqueta imprimível 80×50mm com logo, tipo/nome do equipamento, modelo/nº série e QR code apontando para a ficha pública.
+- **`/pub/etiqueta/[equipId]`**: etiqueta imprimível 90×55mm no modelo da placa da identidade v1.0: QR code da ficha pública, logo, nome, tipo e capacidade. O tracejado é a linha de corte.
 - **`/pub/ferramenta/[id]`**: ficha pública de uma ferramenta/mala (ver seção 5) — status/custódia, histórico de defeitos, botão "Entrar para gerenciar".
-- **`/pub/etiqueta-ferramenta/[id]`**: etiqueta imprimível 80×50mm de uma ferramenta, com QR apontando para a ficha acima.
+- **`/pub/etiqueta-ferramenta/[id]`**: etiqueta imprimível 90×55mm de uma ferramenta (nome e código interno), no mesmo modelo, com QR apontando para a ficha acima.
 - **`/print/rdo/[rdoId]`**: layout de impressão do RDO, customizado conforme o modelo ativo da obra (logos e seções habilitadas).
 - **`/print/emprestimo/[emprestimoId]`**: contrato de empréstimo de ferramentas, pronto para impressão e assinatura física.
 - **`/print/mala/[malaId]`**: termo de responsabilidade de uma mala de ferramentas (responsável atual + conteúdo completo), sempre reflete o estado atual (não guarda versões antigas).
