@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Plus, Package, Thermometer, Droplets, Shield, Sparkles, Shirt, Wrench, Building2, Hammer, ChevronRight, X, Loader2 } from 'lucide-react'
+import { Plus, Package, Thermometer, Droplets, Shield, Sparkles, Shirt, Wrench, Building2, Hammer, ChevronRight, X, Loader2, Tag } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { Estoque } from '@/lib/types'
 import Link from 'next/link'
@@ -52,9 +52,12 @@ export default function EstoquePage() {
           <h1 className="font-syne font-bold text-xl md:text-2xl text-[#0F172A]">Estoques</h1>
           <p className="hidden sm:block text-sm text-[#64748B] mt-1">Gerencie cada estoque separadamente</p>
         </div>
-        <button onClick={() => setShowNovo(true)} className="btn-primary flex items-center gap-2">
-          <Plus size={16} /> Novo Estoque
-        </button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Link href="/estoque/rotulos" className="btn-secondary"><Tag size={16} /> Rótulos</Link>
+          <button onClick={() => setShowNovo(true)} className="btn-primary flex items-center gap-2">
+            <Plus size={16} /> Novo Estoque
+          </button>
+        </div>
       </div>
 
       {loading ? (

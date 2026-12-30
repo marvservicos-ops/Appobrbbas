@@ -107,6 +107,7 @@ Apenas redireciona para `/obras/[id]/financeiro`.
   - Devolução de saída (no estoque ou no Centro de Custos) fica ligada à saída original e não deixa devolver mais que o saldo ainda não devolvido; em produto sem controle não mexe no preço de referência.
   - **Centro de Custos da obra → Análise de Materiais**: custo líquido por categoria + compras diretas; **grandezas da obra** (Máquinas, Capacidade TR, Duto m², Tubulação m, ou outras) para o índice R$/unidade; **previsto x realizado** por produto (quantidade) ou categoria (R$), âmbar acima de 100% e vermelho acima de 120%.
   - **Consumo por obra** (`/estoque/consumo-obras`): tabela de todas as obras por categoria, com índice pela grandeza escolhida e média entre as obras.
+- **Rótulos de produtos** (`/estoque/rotulos`, botão **Rótulos** na lista de estoques): rótulos para colar em borrifador, galão ou pote quando o produto sai da embalagem original. O desenho é único, com a identidade v1.0 só em preto para gastar pouco toner. Cada rótulo guarda nome, descrição, destaques, modo de usar, cuidados, primeiros socorros, telefone de emergência, composição/fabricante e a medida em mm; dá para editar, duplicar e excluir. A letra se ajusta para caber na medida, e a tela avisa quando fica pequena ou não cabe. Envase, lote e validade saem em branco, para preencher à caneta.
 - **Categoria "Ferramentas"**: um estoque com ícone `wrench` tem comportamento completamente diferente das demais categorias — ver seção 5.
 
 ### Módulo legado — `/estoque/itens` e `/estoque/movimentacao`
@@ -345,6 +346,7 @@ Acessíveis sem login (liberadas no middleware):
 - **`/print/rdo/[rdoId]`**: layout de impressão do RDO, customizado conforme o modelo ativo da obra (logos e seções habilitadas).
 - **`/print/emprestimo/[emprestimoId]`**: contrato de empréstimo de ferramentas, pronto para impressão e assinatura física.
 - **`/print/mala/[malaId]`**: termo de responsabilidade de uma mala de ferramentas (responsável atual + conteúdo completo), sempre reflete o estado atual (não guarda versões antigas).
+- **`/print/rotulo/[id]`**: folha A4 com a quantidade escolhida de um rótulo de produto, linhas de corte e régua de 5 cm para conferir a escala.
 - **`/operacao/[token]`**: leituras dos técnicos de uma planta — ver seção 8 (protegido por PIN).
 - **`/portal/[token]`**: Portal do Cliente — ver seção 12 (protegido por PIN, mas fora do fluxo de login normal).
 
@@ -363,6 +365,7 @@ Acessíveis sem login (liberadas no middleware):
 - **Financeiro**: `obra_medicoes` (ganhou `oc_id`, além do `aditivo_id` já existente), `obra_financeiro` (legado), `obra_aditivos`, `obra_ocs` (novo).
 - **Portal do Cliente**: `obra_acessos_cliente` (token + PIN hasheado), `obra_portal_sessoes` (sessão pós-PIN).
 - **Estoque (atual)**: `estoques`, `estoque_campos`, `estoque_produtos`, `estoque_registros`, `estoque_registro_valores`, `estoque_logs`.
+- **Rótulos**: `rotulos_produtos`.
 - **Estoque (legado)**: `estoque_categorias`, `estoque_itens`, `estoque_movimentacoes`, `estoque_alertas`.
 - **Ferramentas**: `ferramentas` (`eh_mala`, `mala_id`, `responsavel_atual_id`, `codigo_interno`), `ferramenta_emprestimos`, `ferramenta_emprestimo_itens`, `ferramenta_defeitos`, `ferramenta_dados` (campos técnicos livres, referencia `campos_tecnicos` — mesma tabela usada pelos equipamentos de Manutenções).
 - **Documentos**: `doc_pastas`, `documentos`.
