@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Plus, Thermometer, Calendar, Pencil, Trash2 } from 'lucide-react'
+import { House, Plus, Thermometer, Calendar, Pencil, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { ContratoManutencao } from '@/lib/types'
 import { mensagemErro } from '@/lib/erros'
@@ -125,10 +125,13 @@ export default function ManutencoesPage() {
             <h1 className="font-syne font-bold text-2xl text-[#0F172A]">Manutenções</h1>
             <p className="text-sm text-[#64748B] mt-0.5">Contratos de manutenção preventiva</p>
           </div>
-          <button onClick={() => setShowModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-[#4F7CFF] hover:bg-[#3D68F0] text-white text-sm font-semibold rounded-xl transition-colors">
-            <Plus size={16} /> Novo Contrato
-          </button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Link href="/manutencoes/residencias" className="btn-secondary"><House size={16} /> Residências</Link>
+            <button onClick={() => setShowModal(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-[#4F7CFF] hover:bg-[#3D68F0] text-white text-sm font-semibold rounded-xl transition-colors">
+              <Plus size={16} /> Novo Contrato
+            </button>
+          </div>
         </div>
 
         {/* Stats */}

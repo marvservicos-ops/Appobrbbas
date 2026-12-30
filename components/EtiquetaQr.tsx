@@ -51,15 +51,17 @@ function tamanhoNome(nome: string) {
   return '3.7mm'
 }
 
-export default function EtiquetaQr({ rotulo, nome, detalhe, chamada, url }: {
+export default function EtiquetaQr({ rotulo, nome, detalhe, chamada, url, qrSrc }: {
   rotulo: string; nome: string; detalhe?: string; chamada: string; url: string
+  /** QR já desenhado; sem ele, a imagem vem do gerador externo. */
+  qrSrc?: string
 }) {
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <div className={`etiqueta ${archivo.className}`}>
         <div className="linha">
-          <img src={qrImagemUrl(url, 600, 0, COR.marinho)} alt="QR Code" className="qr" />
+          <img src={qrSrc ?? qrImagemUrl(url, 600, 0, COR.marinho)} alt="QR Code" className="qr" />
           <div className="texto">
             <img src="/marv-assinatura-compacta.svg" alt="MARV" className="logo" />
             <p className="rotulo">{rotulo}</p>

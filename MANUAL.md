@@ -280,6 +280,19 @@ Acompanha uma central de água gelada operada manualmente: os técnicos lançam 
 - Campos técnicos dinâmicos (criados livremente pelo usuário e reaproveitados entre equipamentos).
 - A manutenção feita em cada mês é marcada na aba Controle do mês do contrato, não na ficha.
 
+### Residências (`/manutencoes/residencias`)
+Controle de manutenção para clientes sem contrato, entregue por link e por QR em cada aparelho.
+
+- **Cadastro**: residência e aparelhos (dados das duas unidades, instalação, garantia, nota fiscal e de quantos em quantos meses é a preventiva), sempre editáveis. Aparelho trocado: editar e desmarcar "Em uso"; o QR antigo passa a abrir a casa.
+- **Prazo**: conta da última preventiva registrada, feita pela MARV ou por outra empresa. Limpeza de filtros e conserto ficam no histórico e não mudam o prazo. Antes da primeira, vale "Primeira preventiva em". Avisa 30 dias antes.
+- **O que o cliente vê** (`/pub/casa/[token]`, sem login): a casa toda, com a situação de cada aparelho, e a ficha de cada um. O QR abre a ficha do aparelho, que leva à casa. Não aparecem endereço, telefone nem observações internas.
+- **Pedir preventiva / Informar defeito**: monta o texto com os dados dos aparelhos escolhidos, para chamar a MARV no WhatsApp ou copiar e mandar a outra empresa. O número da MARV é informado no topo da tela Residências.
+- **Agenda**: põe a próxima preventiva na agenda do celular, com aviso 7 dias antes.
+- **Senha da casa** (6 números, "Gerar senha"): pedida só para registrar serviço e ver nota fiscal. Aparece uma única vez; cinco erros bloqueiam por 15 minutos. O cliente só edita ou exclui o que ele mesmo registrou.
+- **Lembrar no WhatsApp**: aparece para quem está atrasado ou perto de vencer e abre a mensagem pronta para o cliente.
+- O link é a chave da casa: quem tem o link vê a página. Para cortar o acesso, editar a residência e desmarcar "Ativa".
+- Requer `2026_12_31_residencias.sql`.
+
 ## 8.5. ESG
 
 Página `/esg`, com 4 abas, cada uma um log simples de dados (adicionar/editar/excluir) — substitui o controle que era feito em planilha:
