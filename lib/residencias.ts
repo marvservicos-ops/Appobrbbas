@@ -7,7 +7,7 @@ export type TipoServico = 'preventiva' | 'corretiva' | 'filtros' | 'instalacao'
 
 export const TIPOS_SERVICO: { valor: TipoServico; label: string }[] = [
   { valor: 'preventiva', label: 'Manutenção preventiva' },
-  { valor: 'corretiva', label: 'Conserto (corretiva)' },
+  { valor: 'corretiva', label: 'Atendimento corretivo' },
   { valor: 'filtros', label: 'Limpeza de filtros' },
   { valor: 'instalacao', label: 'Instalação' },
 ]
@@ -71,7 +71,18 @@ export function somarMesesData(v: string, n: number): string {
 export const ordenarServicos = (s: Servico[]) => [...s].sort((a, b) => b.data.localeCompare(a.data))
 
 export type Nivel = 'atrasada' | 'perto' | 'em_dia' | 'sem_data'
-export interface Situacao { nivel: Nivel; texto: string; proxima: string | null; ultima: Servico | null }
+export interface Situacao {
+  nivel: Nivel
+  texto: string
+  /** Versão curta, para dentro do desenho da casa. */
+  curto: string
+  proxima: string | null
+  /** Última preventiva: começo da contagem até a próxima. */
+  desde: string | null
+  /** Quanto do prazo já passou, de 0 a 1. Sem data para comparar, null. */
+  passou: number | null
+  ultima: Servico | null
+}
 
 /** Só a preventiva conta para o prazo; limpeza de filtros e conserto não. */
 export function situacao(ap: Aparelho, servicos: Servico[], hoje: string): Situacao {
@@ -79,13 +90,25 @@ export function situacao(ap: Aparelho, servicos: Servico[], hoje: string): Situa
   const ultima = doAparelho[0] ?? null
   const preventiva = doAparelho.find(s => s.tipo === 'preventiva')
   const proxima = preventiva ? somarMesesData(preventiva.data, ap.intervalo_meses) : ap.primeira_preventiva
-  if (!proxima) return { nivel: 'sem_data', texto: 'Sem preventiva registrada', proxima: null, ultima }
+  const desde = preventiva?.data ?? null
+  if (!proxima) return { nivel: 'sem_data', texto: 'Sem preventiva marcada', curto: 'Sem data', proxima: null, desde, passou: null, ultima }
+  const total = desde ? diasEntre(desde, proxima) : 0
+  const passou = desde && total > 0 ? Math.min(1, Math.max(0, diasEntre(desde, hoje) / total)) : null
+  const base = { proxima, desde, passou, ultima }
   const dias = diasEntre(hoje, proxima)
   const n = Math.abs(dias)
   const qtd = `${n} ${n === 1 ? 'dia' : 'dias'}`
-  if (dias < 0) return { nivel: 'atrasada', texto: `Preventiva atrasada há ${qtd}`, proxima, ultima }
-  if (dias === 0) return { nivel: 'perto', texto: 'Preventiva vence hoje', proxima, ultima }
-  return { nivel: dias <= DIAS_AVISO ? 'perto' : 'em_dia', texto: `${n === 1 ? 'Falta' : 'Faltam'} ${qtd} para a preventiva`, proxima, ultima }
+  if (dias < 0) return { nivel: 'atrasada', texto: `Preventiva atrasada há ${qtd}`, curto: `Atrasada há ${qtd}`, ...base }
+  if (dias === 0) return { nivel: 'perto', texto: 'Preventiva vence hoje', curto: 'Vence hoje', ...base }
+  return { nivel: dias <= DIAS_AVISO ? 'perto' : 'em_dia', texto: `${n === 1 ? 'Falta' : 'Faltam'} ${qtd} para a preventiva`, curto: `${n === 1 ? 'Falta' : 'Faltam'} ${qtd}`, ...base }
+}
+
+// ── Filtros: o próprio morador limpa, todo mês ──
+export const DIAS_FILTRO = 30
+/** Dias desde a última limpeza; a preventiva também conta, porque inclui os filtros. */
+export function diasFiltro(ap: Aparelho, servicos: Servico[], hoje: string): number | null {
+  const s = ordenarServicos(servicos.filter(x => x.aparelho_id === ap.id && (x.tipo === 'filtros' || x.tipo === 'preventiva')))[0]
+  return s ? Math.max(0, diasEntre(s.data, hoje)) : null
 }
 
 export const PESO_NIVEL: Record<Nivel, number> = { atrasada: 0, perto: 1, sem_data: 2, em_dia: 3 }
@@ -93,20 +116,23 @@ export const PESO_NIVEL: Record<Nivel, number> = { atrasada: 0, perto: 1, sem_da
 export const capacidade = (ap: Aparelho) => ap.capacidade_btu ? `${ap.capacidade_btu.toLocaleString('pt-BR')} BTU/h` : ''
 export const resumoAparelho = (ap: Aparelho) => [ap.tipo, ap.marca, capacidade(ap)].filter(Boolean).join(' · ')
 
-function linhasAparelho(ap: Aparelho, ultima: Servico | null): string[] {
+function linhasAparelho(ap: Aparelho, ultima: string): string[] {
   const unidade = (rotulo: string, modelo: string | null, serie: string | null) =>
     (modelo || serie) ? `${rotulo}: ${[modelo, serie && `série ${serie}`].filter(Boolean).join(', ')}` : ''
   return [
     `Aparelho: ${[ap.tipo, ap.marca, capacidade(ap), ap.tensao, ap.refrigerante].filter(Boolean).join(', ')}`,
     unidade('Unidade interna', ap.modelo_interna, ap.serie_interna),
     unidade('Unidade externa', ap.modelo_externa, ap.serie_externa),
-    ultima ? `Último serviço: ${nomeServico(ultima.tipo)}, ${formatarData(ultima.data)}, ${ultima.empresa}` : 'Último serviço: sem registro',
+    ultima,
   ].filter(Boolean)
 }
 
-/** Texto pronto para o WhatsApp, com os dados de cada aparelho escolhido. */
-export function textoPedido(p: { pedido: 'preventiva' | 'corretiva'; aparelhos: Aparelho[]; servicos: Servico[]; defeito?: string }): string {
-  const ultimaDe = (ap: Aparelho) => ordenarServicos(p.servicos.filter(s => s.aparelho_id === ap.id))[0] ?? null
+/** Texto pronto para o WhatsApp. O último serviço só entra se o cliente quiser contar. */
+export function textoPedido(p: { pedido: 'preventiva' | 'corretiva'; aparelhos: Aparelho[]; servicos: Servico[]; defeito?: string; comUltimo?: boolean }): string {
+  const ultimaDe = (ap: Aparelho) => {
+    const s = p.comUltimo ? ordenarServicos(p.servicos.filter(x => x.aparelho_id === ap.id))[0] : undefined
+    return s ? `Último serviço: ${nomeServico(s.tipo)}, ${formatarData(s.data)}, ${s.empresa}` : ''
+  }
   const tipo = p.pedido === 'preventiva' ? 'manutenção preventiva' : 'conserto'
   const varios = p.aparelhos.length > 1
   const partes = [`Olá! Preciso de ${tipo} em ${varios ? `${p.aparelhos.length} aparelhos` : 'um aparelho'} de ar-condicionado.`]
@@ -136,7 +162,7 @@ export function conferirServico(d: { data?: unknown; tipo?: unknown; empresa?: u
   if (data > hoje) return { erro: 'A data do serviço não pode ser no futuro.' }
   const tipo = TIPOS_SERVICO.find(t => t.valor === d.tipo)?.valor
   if (!tipo) return { erro: 'Escolha o tipo de serviço.' }
-  if (!empresa) return { erro: 'Informe a empresa que fez o serviço.' }
+  if (!empresa) return { erro: 'Informe quem fez o serviço.' }
   if (empresa.length > 120 || descricao.length > 1000) return { erro: 'O texto ficou longo demais.' }
   return { dados: { data, tipo, empresa, descricao: descricao || null } }
 }

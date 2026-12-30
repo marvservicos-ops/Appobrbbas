@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarPlus, Copy, FileText, MessageCircle, Pencil, Plus, Wrench, X } from 'lucide-react'
+import { CalendarCheck, CalendarPlus, Copy, Droplets, FileText, MessageCircle, PackageCheck, Pencil, Plus, TriangleAlert, Wrench, X } from 'lucide-react'
 import { formatarData } from '@/lib/datas'
 import { linkWhats, nomeServico, textoPedido, type Aparelho, type DadosServico, type Servico } from '@/lib/residencias'
 import FormServico from '@/components/residencias/FormServico'
@@ -23,9 +23,10 @@ function Pedido({ pedido, aparelhos, servicos, inicial, whatsapp, onClose }: {
 }) {
   const [ids, setIds] = useState(inicial)
   const [defeito, setDefeito] = useState('')
+  const [comUltimo, setComUltimo] = useState(false) // o cliente decide se conta quem atendeu antes
   const [copiado, setCopiado] = useState(false)
   const escolhidos = aparelhos.filter(a => ids.includes(a.id))
-  const texto = textoPedido({ pedido, aparelhos: escolhidos, servicos, defeito })
+  const texto = textoPedido({ pedido, aparelhos: escolhidos, servicos, defeito, comUltimo })
   const falta = !escolhidos.length ? 'Marque pelo menos um aparelho.' : pedido === 'corretiva' && !defeito.trim() ? 'Conte o que está acontecendo.' : ''
 
   async function copiar() {
@@ -58,6 +59,12 @@ function Pedido({ pedido, aparelhos, servicos, inicial, whatsapp, onClose }: {
               <textarea id="pd-defeito" rows={3} maxLength={500} className="field" placeholder="Ex: não gela, faz barulho, pinga água" value={defeito} onChange={e => setDefeito(e.target.value)} />
             </div>
           )}
+          {servicos.some(s => ids.includes(s.aparelho_id)) && (
+            <label className="flex items-center gap-3 min-h-11 text-sm">
+              <input type="checkbox" className="w-5 h-5 accent-[#2C5A8A]" checked={comUltimo} onChange={e => setComUltimo(e.target.checked)} />
+              Mencionar o último serviço e quem fez
+            </label>
+          )}
           {falta ? <p className="text-sm text-[#5A6573]">{falta}</p> : (
             <div>
               <p className="text-sm font-medium mb-1.5">Mensagem</p>
@@ -78,15 +85,44 @@ function Pedido({ pedido, aparelhos, servicos, inicial, whatsapp, onClose }: {
 
 export function BotoesPedido({ aparelhos, servicos, inicial, whatsapp, agenda }: { aparelhos: Aparelho[]; servicos: Servico[]; inicial: string[]; whatsapp: string; agenda?: string }) {
   const [pedido, setPedido] = useState<'preventiva' | 'corretiva' | null>(null)
+  const cartao = 'flex flex-col justify-between gap-5 rounded-2xl p-4 min-h-[124px] text-left transition-colors'
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <button onClick={() => setPedido('preventiva')} className={PRIMARIO}><Wrench size={16} /> Pedir preventiva</button>
-      <button onClick={() => setPedido('corretiva')} className={CLARO}>Informar defeito</button>
-      {agenda && <a href={agenda} className={`${CLARO} col-span-2`}><CalendarPlus size={17} /> Pôr a próxima preventiva na agenda</a>}
+    <section aria-label="Pedir atendimento" className="grid grid-cols-2 gap-3">
+      <button onClick={() => setPedido('preventiva')} className={`${cartao} bg-[#2C5A8A] hover:bg-[#244C75] text-white`}>
+        <CalendarCheck size={26} aria-hidden="true" />
+        <span><span className="block font-bold text-[17px] leading-tight">Pedir preventiva</span><span className="block text-[13px] text-[#DCE8F4] mt-1">Limpeza e revisão</span></span>
+      </button>
+      <button onClick={() => setPedido('corretiva')} className={`${cartao} bg-white hover:bg-[#F8FAFC] text-[#0A1A2F]`}>
+        <TriangleAlert size={26} color="#C92A2A" aria-hidden="true" />
+        <span><span className="block font-bold text-[17px] leading-tight">Informar defeito</span><span className="block text-[13px] text-[#5A6573] mt-1">Não gela, pinga, faz barulho</span></span>
+      </button>
+      {agenda && <a href={agenda} className="col-span-2 flex items-center justify-center gap-2 min-h-12 rounded-2xl bg-white hover:bg-[#F8FAFC] text-sm font-semibold text-[#2C5A8A]"><CalendarPlus size={18} /> Pôr a próxima preventiva na agenda</a>}
       {pedido && <Pedido pedido={pedido} aparelhos={aparelhos} servicos={servicos} inicial={pedido === 'corretiva' && inicial.length > 1 ? [] : inicial} whatsapp={whatsapp} onClose={() => setPedido(null)} />}
-    </div>
+    </section>
   )
 }
+
+const salvarServico = (token: string, corpo: Record<string, unknown>) => enviar(`/pub/casa/${token}/servicos`, corpo)
+
+export function JaLimpei({ token, aparelhos, marcados }: { token: string; aparelhos: Aparelho[]; marcados: string[] }) {
+  const router = useRouter()
+  const [aberto, setAberto] = useState(false)
+  return (
+    <>
+      <button onClick={() => setAberto(true)} className="mt-5 w-full inline-flex items-center justify-center gap-2 min-h-11 rounded-xl bg-[#EAF1F8] hover:bg-[#DCE8F4] text-sm font-semibold text-[#23496F]"><Droplets size={17} /> Já limpei</button>
+      {aberto && (
+        <FormServico aparelhos={aparelhos} marcados={marcados} tipoPadrao="filtros" empresaPadrao="Morador" pedeSenha onClose={() => setAberto(false)}
+          onSalvar={async (dados, ids, senha) => {
+            const r = await salvarServico(token, { acao: 'criar', aparelhos: ids, ...dados, senha })
+            if (r.erro) return r.erro
+            setAberto(false); router.refresh()
+          }} />
+      )}
+    </>
+  )
+}
+
+const ICONE = { preventiva: CalendarCheck, corretiva: Wrench, filtros: Droplets, instalacao: PackageCheck }
 
 export function Historico({ token, aparelhos, servicos, marcados, temSenha, mostrarAparelho }: {
   token: string; aparelhos: Aparelho[]; servicos: Servico[]; marcados: string[]; temSenha: boolean; mostrarAparelho: boolean
@@ -94,37 +130,41 @@ export function Historico({ token, aparelhos, servicos, marcados, temSenha, most
   const router = useRouter()
   const [form, setForm] = useState<{ editando?: Servico } | null>(null)
   const [todos, setTodos] = useState(false)
-  const url = `/pub/casa/${token}/servicos`
-  const visiveis = todos ? servicos : servicos.slice(0, 8)
+  const visiveis = todos ? servicos : servicos.slice(0, 6)
 
   async function concluir(corpo: Record<string, unknown>) {
-    const r = await enviar(url, corpo)
+    const r = await salvarServico(token, corpo)
     if (r.erro) return r.erro
     setForm(null); router.refresh()
   }
 
   return (
-    <section className="bg-white rounded-xl border border-[#D5DAE0]">
-      <div className="flex items-center justify-between gap-2 pl-4 pr-2 py-2">
-        <h2 className="font-semibold text-[#0A1A2F]">Serviços feitos</h2>
-        {temSenha && <button onClick={() => setForm({})} className="inline-flex items-center gap-1.5 min-h-11 px-3 text-sm font-semibold text-[#2C5A8A]"><Plus size={16} /> Registrar</button>}
+    <section className="bg-white rounded-2xl p-5">
+      <div className="flex items-center justify-between gap-2 min-h-11 -mt-2">
+        <h2 className="text-lg font-bold text-[#0A1A2F]">Histórico</h2>
+        {temSenha && <button onClick={() => setForm({})} className="inline-flex items-center gap-1.5 min-h-11 px-2 -mr-2 text-sm font-semibold text-[#2C5A8A]"><Plus size={16} /> Registrar serviço</button>}
       </div>
-      {servicos.length === 0 && <p className="px-4 pb-4 text-sm text-[#5A6573]">Nenhum serviço registrado ainda.</p>}
-      <ul className="divide-y divide-[#F3F4F6]">
-        {visiveis.map(s => (
-          <li key={s.id} className="flex items-start gap-2 pl-4 pr-2 py-3">
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-[#0A1A2F]">{nomeServico(s.tipo)}</p>
-              <p className="text-sm text-[#5A6573]">{[formatarData(s.data), s.empresa, mostrarAparelho && aparelhos.find(a => a.id === s.aparelho_id)?.nome].filter(Boolean).join(' · ')}</p>
-              {s.descricao && <p className="text-sm mt-1 whitespace-pre-line break-words">{s.descricao}</p>}
-            </div>
-            {temSenha && s.registrado_por === 'cliente' && (
-              <button onClick={() => setForm({ editando: s })} aria-label="Editar serviço" className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-[#F3F4F6]"><Pencil size={15} className="text-[#5A6573]" /></button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {servicos.length > visiveis.length && <button onClick={() => setTodos(true)} className="w-full min-h-11 text-sm font-semibold text-[#2C5A8A] border-t border-[#F3F4F6]">Ver todos ({servicos.length})</button>}
+      {servicos.length === 0 && <p className="text-sm text-[#5A6573]">Nenhum serviço registrado ainda.</p>}
+      <ol className="mt-2">
+        {visiveis.map((s, i) => {
+          const Icone = ICONE[s.tipo]
+          return (
+            <li key={s.id} className="relative flex gap-3 pb-5 last:pb-0">
+              {i < visiveis.length - 1 && <span aria-hidden="true" className="absolute left-[19px] top-11 bottom-1 w-0.5 bg-[#E4E8ED]" />}
+              <span aria-hidden="true" className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${s.tipo === 'preventiva' ? 'bg-[#0A1A2F] text-white' : 'bg-[#EAF1F8] text-[#2C5A8A]'}`}><Icone size={18} /></span>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <p className="font-semibold text-[#0A1A2F] text-[15px]">{nomeServico(s.tipo)}</p>
+                <p className="text-sm text-[#5A6573]">{[formatarData(s.data), s.empresa, mostrarAparelho && aparelhos.find(a => a.id === s.aparelho_id)?.nome].filter(Boolean).join(' · ')}</p>
+                {s.descricao && <p className="text-sm mt-1.5 whitespace-pre-line break-words">{s.descricao}</p>}
+              </div>
+              {temSenha && s.registrado_por === 'cliente' && (
+                <button onClick={() => setForm({ editando: s })} aria-label="Editar serviço" className="w-11 h-11 -mr-2 flex items-center justify-center rounded-lg hover:bg-[#F3F4F6]"><Pencil size={15} className="text-[#5A6573]" /></button>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+      {servicos.length > visiveis.length && <button onClick={() => setTodos(true)} className="mt-4 w-full min-h-11 rounded-xl bg-[#F3F4F6] text-sm font-semibold text-[#2C5A8A]">Ver todos ({servicos.length})</button>}
       {form && (
         <FormServico aparelhos={aparelhos} marcados={form.editando ? [form.editando.aparelho_id] : marcados} editando={form.editando} pedeSenha
           onSalvar={(dados: DadosServico, ids, senha) => concluir(form.editando ? { acao: 'editar', id: form.editando.id, ...dados, senha } : { acao: 'criar', aparelhos: ids, ...dados, senha })}

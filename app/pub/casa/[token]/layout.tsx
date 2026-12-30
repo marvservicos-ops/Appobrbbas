@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import localFont from 'next/font/local'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {
@@ -8,9 +9,22 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
 }
 
+const archivo = localFont({
+  src: [
+    { path: '../../../../public/propostas/fontes/archivo-latin-400-normal.woff', weight: '400' },
+    { path: '../../../../public/propostas/fontes/archivo-latin-500-normal.woff', weight: '500' },
+    { path: '../../../../public/propostas/fontes/archivo-latin-600-normal.woff', weight: '600' },
+    { path: '../../../../public/propostas/fontes/archivo-latin-700-normal.woff', weight: '700' },
+  ],
+})
+
+// O ar saindo dos aparelhos. Quem pediu menos movimento no celular vê parado (globals.css).
+const CSS = `.casa-ar path{stroke-dasharray:55 45;animation:casa-ar 2.8s linear infinite}@keyframes casa-ar{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}`
+
 export default function CasaLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-dvh bg-[#F3F4F6] text-[#1B2430] pb-10">
+    <div className={`${archivo.className} min-h-dvh bg-[#E9EDF2] text-[#1B2430] pb-10 [&_:is(h1,h2)]:[font-family:inherit]`}>
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
       {children}
       <p className="text-center text-xs text-[#5A6573] mt-8 px-4">MARV — Engenharia de Climatização · marvservicos.com.br</p>
     </div>

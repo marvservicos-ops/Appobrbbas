@@ -7,11 +7,12 @@ import { conferirServico, TIPOS_SERVICO, type DadosServico, type Servico } from 
 
 // Registro de serviço, usado pela MARV e pelo cliente (que confirma com a senha).
 // Ao criar, dá para marcar vários aparelhos de uma vez; ao editar, é um serviço só.
-export default function FormServico({ aparelhos, marcados, editando, empresaPadrao = '', pedeSenha = false, onSalvar, onExcluir, onClose }: {
+export default function FormServico({ aparelhos, marcados, editando, empresaPadrao = '', tipoPadrao = 'preventiva', pedeSenha = false, onSalvar, onExcluir, onClose }: {
   aparelhos: { id: string; nome: string }[]
   marcados: string[]
   editando?: Servico | null
   empresaPadrao?: string
+  tipoPadrao?: Servico['tipo']
   pedeSenha?: boolean
   /** Devolve a mensagem de erro, ou nada se deu certo. */
   onSalvar: (dados: DadosServico, aparelhoIds: string[], senha: string) => Promise<string | void>
@@ -20,7 +21,7 @@ export default function FormServico({ aparelhos, marcados, editando, empresaPadr
 }) {
   const [form, setForm] = useState({
     data: editando?.data ?? hojeLocal(),
-    tipo: editando?.tipo ?? 'preventiva',
+    tipo: editando?.tipo ?? tipoPadrao,
     empresa: editando?.empresa ?? empresaPadrao,
     descricao: editando?.descricao ?? '',
   })
@@ -67,7 +68,7 @@ export default function FormServico({ aparelhos, marcados, editando, empresaPadr
             </div>
           </div>
           <div>
-            <label htmlFor="sv-empresa" className={rotulo}>Empresa que fez</label>
+            <label htmlFor="sv-empresa" className={rotulo}>Quem fez</label>
             <input id="sv-empresa" className="field" maxLength={120} value={form.empresa} onChange={e => setForm(f => ({ ...f, empresa: e.target.value }))} />
           </div>
           <div>
@@ -103,7 +104,7 @@ export default function FormServico({ aparelhos, marcados, editando, empresaPadr
             <button type="button" disabled={ocupado} className="btn-secondary !text-red-600"
               onClick={() => { if (confirm('Excluir este serviço do histórico?')) rodar(() => onExcluir(senha)) }}>Excluir</button>
           )}
-          <button type="submit" disabled={ocupado} className="btn-primary flex-1 justify-center">
+          <button type="submit" disabled={ocupado} className={`btn-primary flex-1 ${pedeSenha ? '!bg-[#0A1A2F] hover:!bg-[#11243E]' : ''}`}>
             {ocupado && <Loader2 size={15} className="animate-spin" />}{ocupado ? 'Salvando...' : 'Salvar'}
           </button>
         </div>

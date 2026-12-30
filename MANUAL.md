@@ -285,8 +285,9 @@ Controle de manutenção para clientes sem contrato, entregue por link e por QR 
 
 - **Cadastro**: residência e aparelhos (dados das duas unidades, instalação, garantia, nota fiscal e de quantos em quantos meses é a preventiva), sempre editáveis. Aparelho trocado: editar e desmarcar "Em uso"; o QR antigo passa a abrir a casa.
 - **Prazo**: conta da última preventiva registrada, feita pela MARV ou por outra empresa. Limpeza de filtros e conserto ficam no histórico e não mudam o prazo. Antes da primeira, vale "Primeira preventiva em". Avisa 30 dias antes.
-- **O que o cliente vê** (`/pub/casa/[token]`, sem login): a casa toda, com a situação de cada aparelho, e a ficha de cada um. O QR abre a ficha do aparelho, que leva à casa. Não aparecem endereço, telefone nem observações internas.
-- **Pedir preventiva / Informar defeito**: monta o texto com os dados dos aparelhos escolhidos, para chamar a MARV no WhatsApp ou copiar e mandar a outra empresa. O número da MARV é informado no topo da tela Residências.
+- **O que o cliente vê** (`/pub/casa/[token]`, sem login): a casa toda, com a situação de cada aparelho, e a ficha de cada um. O QR abre a ficha do aparelho, que leva à casa. A barra de cada aparelho mostra quanto do prazo já passou, e "O ano dos aparelhos" mostra, mês a mês, o que foi feito e a próxima preventiva. Não aparecem endereço, telefone nem observações internas.
+- **Pedir preventiva / Informar defeito**: monta o texto com os dados dos aparelhos escolhidos, para chamar a MARV no WhatsApp ou copiar e mandar a outra empresa. O último serviço e quem fez só entram no texto se o cliente marcar a opção, que vem desmarcada. O número da MARV é informado no topo da tela Residências.
+- **Filtros**: conta os dias desde a última limpeza e avisa ao passar de 30. O morador registra em "Já limpei", com a senha da casa.
 - **Agenda**: põe a próxima preventiva na agenda do celular, com aviso 7 dias antes.
 - **Senha da casa** (6 números, "Gerar senha"): pedida só para registrar serviço e ver nota fiscal. Aparece uma única vez; cinco erros bloqueiam por 15 minutos. O cliente só edita ou exclui o que ele mesmo registrou.
 - **Lembrar no WhatsApp**: aparece para quem está atrasado ou perto de vencer e abre a mensagem pronta para o cliente.
