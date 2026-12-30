@@ -9,6 +9,7 @@ import { BotoesPedido, Historico } from './Acoes'
 import { Barra, Etiqueta, Ilustracao, VISUAL } from './Desenho'
 import Filtros from './Filtros'
 import LinhaDoAno from './LinhaDoAno'
+import Termo from './Termo'
 
 // A casa vista por dentro: um cômodo por aparelho, com a situação de cada um
 export default async function CasaPage({ params }: { params: { token: string } }) {
@@ -27,6 +28,7 @@ export default async function CasaPage({ params }: { params: { token: string } }
     : 'Ainda não há preventiva marcada. Peça a primeira para começar o acompanhamento.'
   // Quem precisa de preventiva já vem marcado; sem ninguém vencendo, vêm todos
   const vencendo = lista.filter(x => x.s.nivel === 'atrasada' || x.s.nivel === 'perto').map(x => x.a.id)
+  const podeRegistrar = casa.temSenha && !casa.faltaTermo
   const todos = casa.aparelhos.map(a => a.id)
   const proximas = Object.fromEntries(lista.filter(x => x.s.proxima).map(x => [x.a.id, { data: x.s.proxima!, nivel: x.s.nivel as Nivel }]))
 
@@ -34,6 +36,7 @@ export default async function CasaPage({ params }: { params: { token: string } }
     <>
       <Cabecalho titulo={casa.nome} detalhe={resumo} />
       <main className="max-w-5xl mx-auto px-4 mt-5 sm:mt-6">
+        {casa.temSenha && casa.faltaTermo && <Termo token={casa.token} />}
         {lista.length === 0 ? <p className="bg-white rounded-2xl p-5 text-sm">Os aparelhos desta casa ainda não foram cadastrados.</p> : (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
             {/* No celular as duas colunas viram uma só, com os pedidos logo depois dos aparelhos */}
@@ -65,8 +68,8 @@ export default async function CasaPage({ params }: { params: { token: string } }
             </div>
             <div className="contents lg:block lg:space-y-4 min-w-0">
               <div className="order-2 min-w-0"><BotoesPedido aparelhos={casa.aparelhos} servicos={casa.servicos} inicial={vencendo.length ? vencendo : todos} whatsapp={casa.whatsapp} agenda={proxima ? `/pub/casa/${casa.token}/agenda` : undefined} /></div>
-              <div className="order-4 min-w-0"><Filtros token={casa.token} aparelhos={casa.aparelhos} servicos={casa.servicos} hoje={hoje} temSenha={casa.temSenha} /></div>
-              <div className="order-5 min-w-0"><Historico token={casa.token} aparelhos={casa.aparelhos} servicos={casa.servicos} marcados={todos} temSenha={casa.temSenha} mostrarAparelho /></div>
+              <div className="order-4 min-w-0"><Filtros token={casa.token} aparelhos={casa.aparelhos} servicos={casa.servicos} hoje={hoje} temSenha={podeRegistrar} /></div>
+              <div className="order-5 min-w-0"><Historico token={casa.token} aparelhos={casa.aparelhos} servicos={casa.servicos} marcados={todos} temSenha={podeRegistrar} mostrarAparelho /></div>
             </div>
           </div>
         )}

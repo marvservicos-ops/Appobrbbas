@@ -1,22 +1,32 @@
 import bcrypt from 'bcryptjs'
 import { createServiceClient } from '@/lib/supabase/service'
 import type { Aparelho, Servico } from '@/lib/residencias'
+import { VERSAO_TERMO } from '@/lib/termoResidencias'
 
 // Leitura das páginas que o cliente abre sem login. Endereço, telefone e observações
 // internas não saem daqui; a nota fiscal só vira link depois da senha.
 
-export interface CasaPublica { id: string; nome: string; token: string; aparelhos: Aparelho[]; servicos: Servico[]; whatsapp: string; temSenha: boolean }
+export interface CasaPublica {
+  id: string; nome: string; token: string; aparelhos: Aparelho[]; servicos: Servico[]; whatsapp: string; temSenha: boolean
+  /** Falta aceitar a versão atual do termo. */
+  faltaTermo: boolean
+}
 
-export async function carregarCasa(token: string): Promise<CasaPublica | null> {
+// Antes de rodar 2026_12_31_residencias_termo.sql a tabela não existe: a página segue como era
+const SEM_TABELA = ['42P01', 'PGRST205']
+
+export async function carregarCasa(token: string, comForaDeUso = false): Promise<CasaPublica | null> {
   if (!/^[0-9a-f]{64}$/.test(token)) return null
   const sb = createServiceClient()
   const { data: casa, error } = await sb.from('residencias').select('id,nome,token').eq('token', token).eq('ativo', true).maybeSingle()
   if (error) throw new Error(`residencias: ${error.message}`)
   if (!casa) return null
-  const [aps, cfg, acesso] = await Promise.all([
-    sb.from('residencia_aparelhos').select('*').eq('residencia_id', casa.id).eq('ativo', true).order('nome'),
+  const todos = sb.from('residencia_aparelhos').select('*').eq('residencia_id', casa.id)
+  const [aps, cfg, acesso, aceite] = await Promise.all([
+    (comForaDeUso ? todos : todos.eq('ativo', true)).order('nome'),
     sb.from('residencias_config').select('whatsapp').maybeSingle(),
     sb.from('residencia_acessos').select('residencia_id').eq('residencia_id', casa.id).maybeSingle(),
+    sb.from('residencia_aceites').select('id').eq('residencia_id', casa.id).eq('versao', VERSAO_TERMO).maybeSingle(),
   ])
   if (aps.error) throw new Error(`residencia_aparelhos: ${aps.error.message}`)
   // O caminho do arquivo não vai para o navegador; só se sabe que a nota existe
@@ -26,7 +36,8 @@ export async function carregarCasa(token: string): Promise<CasaPublica | null> {
     ? await sb.from('residencia_servicos').select('id,aparelho_id,data,tipo,empresa,descricao,registrado_por').in('aparelho_id', ids).order('data', { ascending: false })
     : { data: [], error: null }
   if (servs.error) throw new Error(`residencia_servicos: ${servs.error.message}`)
-  return { ...casa, aparelhos, servicos: (servs.data ?? []) as Servico[], whatsapp: cfg.data?.whatsapp ?? '', temSenha: !!acesso.data }
+  return { ...casa, aparelhos, servicos: (servs.data ?? []) as Servico[], whatsapp: cfg.data?.whatsapp ?? '', temSenha: !!acesso.data,
+    faltaTermo: !aceite.data && !SEM_TABELA.includes(aceite.error?.code ?? '') }
 }
 
 const MAX_FALHAS = 5

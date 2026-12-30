@@ -15,6 +15,9 @@ export async function POST(req: Request, { params }: { params: { token: string }
   const senha = await conferirSenha(casa.id, corpo.senha)
   if (!senha.ok) return erro(senha.erro, senha.status)
 
+  // Excluir o que registrou continua livre; para criar ou corrigir, precisa do termo
+  if (casa.faltaTermo && corpo.acao !== 'excluir') return erro('Antes de registrar, aceite o termo de uso e privacidade no topo da página.', 403)
+
   const tabela = createServiceClient().from('residencia_servicos')
   const servico = casa.servicos.find(s => s.id === corpo.id && s.registrado_por === 'cliente')
   if (corpo.acao !== 'criar' && !servico) return erro('Este serviço não pode ser alterado por aqui.', 403)

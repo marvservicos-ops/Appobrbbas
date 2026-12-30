@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import { mensagemErro } from '@/lib/erros'
 import { formatarData, hojeLocal } from '@/lib/datas'
 import { nomeServico, resumoAparelho, situacao, type Aparelho, type DadosServico, type Residencia, type Servico } from '@/lib/residencias'
+import { VERSAO_TERMO } from '@/lib/termoResidencias'
 import Selo from '@/components/residencias/Selo'
 import FormResidencia from '@/components/residencias/FormResidencia'
 import FormAparelho from '@/components/residencias/FormAparelho'
@@ -25,6 +26,7 @@ export default function ResidenciaPage() {
   const [formAp, setFormAp] = useState<Aparelho | 'novo' | null>(null)
   const [formServ, setFormServ] = useState<{ marcados: string[]; editando?: Servico } | null>(null)
   const [senha, setSenha] = useState('')
+  const [termo, setTermo] = useState('')
   const [gerando, setGerando] = useState(false)
   const [copiado, setCopiado] = useState(false)
 
@@ -46,6 +48,10 @@ export default function ResidenciaPage() {
     else if (!c.data) setErro('Residência não encontrada.')
     else { setCasa(c.data as Residencia); setAparelhos(lista); setServicos((s.data ?? []) as Servico[]) }
     setLoading(false)
+    const t = await sb.from('residencia_aceites').select('nome,versao,aceito_em').eq('residencia_id', id).order('versao', { ascending: false }).limit(1).maybeSingle()
+    setTermo(t.error ? 'Não foi possível conferir o aceite do termo. Falta rodar a migração 2026_12_31_residencias_termo.sql?'
+      : !t.data ? 'O cliente ainda não aceitou o termo. Sem o aceite, ele vê a página, mas não registra serviços.'
+      : `Termo aceito por ${t.data.nome} em ${new Date(t.data.aceito_em).toLocaleDateString('pt-BR')}, versão ${t.data.versao}.${t.data.versao < VERSAO_TERMO ? ` A versão atual é a ${VERSAO_TERMO}, e falta aceitar.` : ''}`)
   }
 
   async function gerarSenha() {
@@ -138,6 +144,7 @@ export default function ResidenciaPage() {
           <a href={link} target="_blank" rel="noopener noreferrer" className="btn-secondary"><ExternalLink size={14} /> Ver como o cliente</a>
           <button onClick={gerarSenha} disabled={gerando} className="btn-secondary"><KeyRound size={14} /> {gerando ? 'Gerando...' : 'Gerar senha'}</button>
         </div>
+        {termo && <p className="mt-3 text-sm text-[#64748B]">{termo} <a href={`${link}/termo`} target="_blank" rel="noopener noreferrer" className="underline">Ler o termo</a></p>}
         {senha && <p role="status" className="mt-3 text-sm text-[#0F172A] bg-[#EEF2FF] rounded-lg px-4 py-3">Senha da casa: <strong className="text-lg tracking-widest">{senha}</strong><br />Anote agora e passe ao cliente. Ela não aparece de novo.</p>}
       </section>
 

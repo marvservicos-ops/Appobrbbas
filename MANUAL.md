@@ -292,7 +292,10 @@ Controle de manutenção para clientes sem contrato, entregue por link e por QR 
 - **Senha da casa** (6 números, "Gerar senha"): pedida só para registrar serviço e ver nota fiscal. Aparece uma única vez; cinco erros bloqueiam por 15 minutos. O cliente só edita ou exclui o que ele mesmo registrou.
 - **Lembrar no WhatsApp**: aparece para quem está atrasado ou perto de vencer e abre a mensagem pronta para o cliente.
 - O link é a chave da casa: quem tem o link vê a página. Para cortar o acesso, editar a residência e desmarcar "Ativa".
-- Requer `2026_12_31_residencias.sql`.
+- **Termo de uso e privacidade** (`/pub/casa/[token]/termo`, texto em `lib/termoResidencias.ts`): sem o aceite o cliente vê a página, mas não registra serviços. O aceite pede nome e senha da casa e guarda data, versão e o texto lido; ninguém altera nem apaga pelo app, e ele fica mesmo se a residência for excluída. Mudou o texto: some 1 em `VERSAO_TERMO`, e o cliente aceita de novo.
+- **Baixar os dados da casa**: no fim da página do cliente, planilha com aparelhos e histórico. Não inclui nota fiscal, telefone nem endereço.
+- **Encerrar o controle de um cliente**: avisar com 30 dias, para ele baixar os dados, e depois excluir a residência em até 30 dias. É o que o termo promete.
+- Requer `2026_12_31_residencias.sql` e `2026_12_31_residencias_termo.sql`.
 
 ## 8.5. ESG
 

@@ -9,6 +9,7 @@ import { BotoesPedido, Historico, VerNota } from '../Acoes'
 import { Barra, Etiqueta, Ilustracao, VISUAL } from '../Desenho'
 import Filtros from '../Filtros'
 import LinhaDoAno from '../LinhaDoAno'
+import Termo from '../Termo'
 
 // Aberta pelo QR colado no aparelho
 export default async function AparelhoCasaPage({ params }: { params: { token: string; aparelhoId: string } }) {
@@ -17,6 +18,7 @@ export default async function AparelhoCasaPage({ params }: { params: { token: st
   const ap = casa.aparelhos.find(a => a.id === params.aparelhoId)
   if (!ap) redirect(`/pub/casa/${casa.token}`) // aparelho trocado: o QR antigo leva para a casa
 
+  const podeRegistrar = casa.temSenha && !casa.faltaTermo
   const hoje = hojeBrasilia()
   const servicos = casa.servicos.filter(s => s.aparelho_id === ap.id)
   const s = situacao(ap, servicos, hoje)
@@ -35,7 +37,9 @@ export default async function AparelhoCasaPage({ params }: { params: { token: st
       <Cabecalho titulo={ap.nome} detalhe={resumoAparelho(ap)} acima={
         <Link href={`/pub/casa/${casa.token}`} className="inline-flex items-center gap-1.5 min-h-11 text-sm font-medium text-[#D5DAE0] hover:text-white"><ArrowLeft size={16} /> Ver a casa toda</Link>
       } />
-      <main className="max-w-5xl mx-auto px-4 mt-5 sm:mt-6 grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
+      <main className="max-w-5xl mx-auto px-4 mt-5 sm:mt-6">
+        {casa.temSenha && casa.faltaTermo && <Termo token={casa.token} />}
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
         <div className="space-y-4 min-w-0">
           <section className="rounded-2xl bg-white p-1.5">
             <div className="rounded-xl bg-[#DCE8F4] border-b-[6px] border-[#C2D3E4] pt-3 pb-1"><Ilustracao tipo={ap.tipo} className="h-32 w-full" /></div>
@@ -62,11 +66,11 @@ export default async function AparelhoCasaPage({ params }: { params: { token: st
             </div>
           </section>
           <BotoesPedido aparelhos={[ap]} servicos={servicos} inicial={[ap.id]} whatsapp={casa.whatsapp} agenda={s.proxima && s.proxima >= hoje ? `/pub/casa/${casa.token}/agenda?aparelho=${ap.id}` : undefined} />
-          <Filtros token={casa.token} aparelhos={[ap]} servicos={servicos} hoje={hoje} temSenha={casa.temSenha} umSo />
+          <Filtros token={casa.token} aparelhos={[ap]} servicos={servicos} hoje={hoje} temSenha={podeRegistrar} umSo />
         </div>
         <div className="space-y-4 min-w-0">
           <LinhaDoAno aparelhos={[ap]} servicos={servicos} hoje={hoje} proximas={s.proxima ? { [ap.id]: { data: s.proxima, nivel: s.nivel } } : {}} />
-          <Historico token={casa.token} aparelhos={casa.aparelhos} servicos={servicos} marcados={[ap.id]} temSenha={casa.temSenha} mostrarAparelho={false} />
+          <Historico token={casa.token} aparelhos={casa.aparelhos} servicos={servicos} marcados={[ap.id]} temSenha={podeRegistrar} mostrarAparelho={false} />
           {(ap.garantia_ate || ap.nota_path) && (
             <section className="bg-white rounded-2xl p-5">
               <h2 className="text-lg font-bold text-[#0A1A2F]">Garantia</h2>
@@ -87,6 +91,7 @@ export default async function AparelhoCasaPage({ params }: { params: { token: st
               </dl>
             </section>
           )}
+        </div>
         </div>
       </main>
     </>
