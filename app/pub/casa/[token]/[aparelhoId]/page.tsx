@@ -35,7 +35,7 @@ export default async function AparelhoCasaPage({ params }: { params: { token: st
       <Cabecalho titulo={ap.nome} detalhe={resumoAparelho(ap)} acima={
         <Link href={`/pub/casa/${casa.token}`} className="inline-flex items-center gap-1.5 min-h-11 text-sm font-medium text-[#D5DAE0] hover:text-white"><ArrowLeft size={16} /> Ver a casa toda</Link>
       } />
-      <main className="max-w-5xl mx-auto px-4 -mt-24 grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
+      <main className="max-w-5xl mx-auto px-4 mt-5 sm:mt-6 grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
         <div className="space-y-4 min-w-0">
           <section className="rounded-2xl bg-white p-1.5">
             <div className="rounded-xl bg-[#DCE8F4] border-b-[6px] border-[#C2D3E4] pt-3 pb-1"><Ilustracao tipo={ap.tipo} className="h-32 w-full" /></div>

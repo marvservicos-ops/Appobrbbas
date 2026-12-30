@@ -33,7 +33,7 @@ export default async function CasaPage({ params }: { params: { token: string } }
   return (
     <>
       <Cabecalho titulo={casa.nome} detalhe={resumo} />
-      <main className="max-w-5xl mx-auto px-4 -mt-24">
+      <main className="max-w-5xl mx-auto px-4 mt-5 sm:mt-6">
         {lista.length === 0 ? <p className="bg-white rounded-2xl p-5 text-sm">Os aparelhos desta casa ainda não foram cadastrados.</p> : (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
             {/* No celular as duas colunas viram uma só, com os pedidos logo depois dos aparelhos */}
